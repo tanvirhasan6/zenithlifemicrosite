@@ -74,29 +74,65 @@ export function findProduct(productId) {
   );
 }
 
+
 export function readSavedOptions() {
   const draft = readDraft();
+
   try {
     const saved = draft?.options || draft || {};
-    const product = findProduct(saved.productId);
-    const variantIsValid = product?.variants?.some(
-      (variant) => variant.id === saved.variantId,
-    );
+
+    const getValidSelection = (category, selection) => {
+      const product = findProduct(selection?.productId);
+
+      if (
+        !product ||
+        product.proposed ||
+        product.category !== category
+      ) {
+        return { productId: "", variantId: "" };
+      }
+
+      const variantIsValid = product.variants?.some(
+        (variant) => variant.id === selection?.variantId,
+      );
+
+      return {
+        productId: product.id,
+        variantId: variantIsValid
+          ? selection.variantId
+          : product.variants?.[0]?.id || "",
+      };
+    };
+
+    const categorySelections = {
+      life: getValidSelection(
+        "life",
+        saved.categorySelections?.life ||
+        (saved.category === "life" ? saved : {}),
+      ),
+      health: getValidSelection(
+        "health",
+        saved.categorySelections?.health ||
+        (saved.category === "health" ? saved : {}),
+      ),
+    };
+
     const paymentIsValid = paymentMethods.some(
       (method) => method.id === saved.paymentMethod,
     );
+
     const relationshipIsValid = relationships.includes(
       saved.nomineeRelationship,
     );
 
+    const category = ["life", "health"].includes(saved.category)
+      ? saved.category
+      : "life";
+
     return {
-      category: ["life", "health"].includes(saved.category)
-        ? saved.category
-        : product?.category || "",
-      productId: product?.proposed ? "" : product?.id || "",
-      variantId: variantIsValid
-        ? saved.variantId
-        : product?.variants?.[0]?.id || "",
+      category,
+      ...categorySelections[category],
+      categorySelections,
       paymentMethod: paymentIsValid
         ? saved.paymentMethod
         : "upay",
@@ -108,6 +144,7 @@ export function readSavedOptions() {
     return emptyOptions;
   }
 }
+
 
 export function readSavedKyc() {
   return readDraft()?.kyc || null;

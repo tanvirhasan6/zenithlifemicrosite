@@ -209,6 +209,10 @@ export const emptyOptions = {
   category: "",
   productId: "",
   variantId: "",
+  categorySelections: {
+    life: { productId: "", variantId: "" },
+    health: { productId: "", variantId: "" },
+  },
   paymentMethod: "upay",
   nomineeRelationship: "Spouse",
 };

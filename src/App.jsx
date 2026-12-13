@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  SHOW_PARTNER_LAUNCHER,
   emptyOptions,
   paymentMethods,
 } from "./data/catalog";
@@ -16,7 +15,6 @@ import {
   validateIdNumber,
 } from "./utils/purchase";
 import { Stepper } from "./components/FlowChrome";
-import { PartnerStartPage } from "./pages/PartnerStartPage";
 import { TypePage } from "./pages/TypePage";
 import { ProductPage } from "./pages/ProductPage";
 import { KycPage } from "./pages/KycPage";
@@ -26,10 +24,14 @@ import { PaymentPage } from "./pages/PaymentPage";
 import { ConfirmationPage } from "./pages/ConfirmationPage";
 
 function App() {
+
+  const [csrfToken, setCsrfToken] = useState("");
+
   const [options, setOptions] = useState(readSavedOptions);
-  const [currentPage, setCurrentPage] = useState(
-    SHOW_PARTNER_LAUNCHER ? 0 : 1,
-  );
+  const [currentPage, setCurrentPage] = useState(1);
+  const launchStarted = useRef(false);
+  const [entryStatus, setEntryStatus] = useState("checking");
+  const [entryError, setEntryError] = useState("");
   const [partner, setPartner] = useState("direct");
   const [kyc, setKyc] = useState(
     () =>
@@ -76,6 +78,88 @@ function App() {
   useEffect(() => {
     saveOptions(options, { kyc, nominee });
   }, [options, kyc, nominee]);
+  useEffect(() => {
+    if (launchStarted.current) return;
+    launchStarted.current = true;
+
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const launchCode = params.get("launch");
+
+    // Remove the one-time code from the address bar immediately.
+    if (window.location.hash) {
+      window.history.replaceState(
+        window.history.state,
+        "",
+        window.location.pathname + window.location.search,
+      );
+    }
+
+    if (!launchCode) {
+      setEntryError("No valid partner launch was provided. Please return to the partner and start again.");
+      setEntryStatus("error");
+      return;
+    }
+
+    async function exchangeLaunch() {
+      try {
+        const backendUrl = (
+          import.meta.env.VITE_SECURED_BACKEND_URL ||
+          "http://localhost:5004"
+        ).replace(/\/+$/, "");
+
+        const response = await fetch(
+          `${backendUrl}/api/v1/browser/partner-exchange`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Client-ID": import.meta.env.VITE_BROWSER_CLIENT_ID,
+            },
+            body: JSON.stringify({ launchCode }),
+          },
+        );
+
+        const data = await response.json().catch(() => ({}));
+
+        if (
+          !response.ok ||
+          data.status !== "success" ||
+          data.authenticated !== true ||
+          data.sessionType !== "GUEST" ||
+          !data.csrfToken
+        ) {
+          throw new Error(
+            data.message || data.error || "Partner launch validation failed.",
+          );
+        }
+
+        // The backend has already validated and consumed the partner launch.
+        const channel =
+          data.partnerClientId === "upay_wallet" ? "upay" : "direct";
+
+        setPartner(channel);
+        setCsrfToken(data.csrfToken);
+
+        if (channel !== "direct") {
+          setOptions((current) => ({
+            ...current,
+            paymentMethod: channel,
+          }));
+        }
+
+        setEntryStatus("ready");
+      } catch (error) {
+        setEntryError(
+          error.message || "Unable to validate the partner launch. Please start again from the partner.",
+        );
+        setEntryStatus("error");
+      }
+    }
+
+    exchangeLaunch();
+  }, []);
+
 
   function updateOption(field, value) {
     setOptions((current) => ({
@@ -89,25 +173,47 @@ function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+
   function selectCategory(category) {
-    setOptions((current) => ({
-      ...current,
-      category,
-      productId: "",
-      variantId: "",
-    }));
+    setOptions((current) => {
+      const savedSelection =
+        current.categorySelections?.[category] || {
+          productId: "",
+          variantId: "",
+        };
+
+      return {
+        ...current,
+        category,
+        productId: savedSelection.productId,
+        variantId: savedSelection.variantId,
+      };
+    });
   }
+
+
 
   function selectProduct(productId, variantId) {
     const selected = findProduct(productId);
     if (!selected || selected.proposed) return;
 
+    const selectedVariant =
+      variantId || selected.variants?.[0]?.id || "";
+
     setOptions((current) => ({
       ...current,
       productId,
-      variantId: variantId || selected.variants[0].id,
+      variantId: selectedVariant,
+      categorySelections: {
+        ...current.categorySelections,
+        [selected.category]: {
+          productId,
+          variantId: selectedVariant,
+        },
+      },
     }));
   }
+
 
   function updateKyc(field, value) {
     setKyc((current) => ({ ...current, [field]: value }));
@@ -133,35 +239,35 @@ function App() {
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(kyc.email);
   const idIsValid = Boolean(
     kyc.idType &&
-      validateIdNumber(kyc.idType, kyc.idNumber),
+    validateIdNumber(kyc.idType, kyc.idNumber),
   );
   const idFilesAreValid = Boolean(
     files.idFront &&
-      (kyc.idType !== "National ID" || files.idBack),
+    (kyc.idType !== "National ID" || files.idBack),
   );
   const kycIsValid = Boolean(
     kyc.name.trim() &&
-      isBirthDateAllowed(kyc.birthDate) &&
-      kyc.gender &&
-      kyc.fatherName.trim() &&
-      kyc.motherName.trim() &&
-      phoneIsValid &&
-      emailIsValid &&
-      idIsValid &&
-      idFilesAreValid &&
-      files.signature &&
-      files.photo &&
-      kyc.address.trim(),
+    isBirthDateAllowed(kyc.birthDate) &&
+    kyc.gender &&
+    kyc.fatherName.trim() &&
+    kyc.motherName.trim() &&
+    phoneIsValid &&
+    emailIsValid &&
+    idIsValid &&
+    idFilesAreValid &&
+    files.signature &&
+    files.photo &&
+    kyc.address.trim(),
   );
   const nomineeIsValid = Boolean(
     nominee.name.trim() &&
-      nominee.relationship &&
-      nominee.idType &&
-      validateIdNumber(nominee.idType, nominee.idNumber) &&
-      files.nomineeIdFront &&
-      files.nomineePhoto &&
-      (nominee.idType !== "National ID" ||
-        files.nomineeIdBack),
+    nominee.relationship &&
+    nominee.idType &&
+    validateIdNumber(nominee.idType, nominee.idNumber) &&
+    files.nomineeIdFront &&
+    files.nomineePhoto &&
+    (nominee.idType !== "National ID" ||
+      files.nomineeIdBack),
   );
 
   function openPaymentPage() {
@@ -199,13 +305,6 @@ function App() {
     goToPage(7);
   }
 
-  function choosePartner(party) {
-    setPartner(party);
-    if (party !== "direct")
-      updateOption("paymentMethod", party);
-    goToPage(1);
-  }
-
   function restart() {
     saveOptions(emptyOptions);
     setOptions(emptyOptions);
@@ -241,8 +340,26 @@ function App() {
     if (documentUrl) URL.revokeObjectURL(documentUrl);
     setDocumentUrl("");
     setAccepted(false);
-    setPartner("direct");
-    goToPage(SHOW_PARTNER_LAUNCHER ? 0 : 1);
+    setLauncherError("");
+    setLoadingParty("");
+    goToPage(1);
+  }
+
+  if (entryStatus !== "ready") {
+    return (
+      <main className="purchase-app">
+        <div className="flow-card">
+          {entryStatus === "checking" ? (
+            <p>Validating your secure partner session...</p>
+          ) : (
+            <div role="alert">
+              <p>{entryError}</p>
+              <p>Please return to the partner and start a new session.</p>
+            </div>
+          )}
+        </div>
+      </main>
+    );
   }
 
   return (
@@ -250,9 +367,6 @@ function App() {
       <div className="flow-card">
         {currentPage > 0 && (
           <Stepper currentPage={currentPage} />
-        )}
-        {currentPage === 0 && (
-          <PartnerStartPage onChoose={choosePartner} />
         )}
         {currentPage === 1 && (
           <TypePage
