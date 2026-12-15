@@ -1,17 +1,12 @@
 import { useState } from "react";
 import { ChevronDown, ShieldCheck } from "lucide-react";
 import { idTypes } from "../data/catalog";
-import { CalendarInput } from "../components/CalendarInput";
 import { FileUpload } from "../components/FileUpload";
 import {
   PageActions,
   PageTitle,
 } from "../components/FlowChrome";
-import {
-  getBirthDateBounds,
-  isBirthDateAllowed,
-  validateIdNumber,
-} from "../utils/purchase";
+import { validateIdNumber } from "../utils/purchase";
 
 export function KycPage({
   kyc,
@@ -21,17 +16,16 @@ export function KycPage({
   onBack,
   onContinue,
   valid,
+  productId,
 }) {
   const [attempted, setAttempted] = useState(false);
   const mobileIsValid = /^01[3-9]\d{8}$/.test(
     kyc.mobile.replace(/\D/g, ""),
   );
+  const mobileIsLocked = mobileIsValid;
   const emailIsValid =
     !kyc.email ||
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(kyc.email);
-  const birthDateIsValid = isBirthDateAllowed(
-    kyc.birthDate,
-  );
   const idTypeIsValid = Boolean(kyc.idType);
   const idNumberIsValid = validateIdNumber(
     kyc.idType,
@@ -45,7 +39,7 @@ export function KycPage({
         otherKey !== key &&
         otherFile &&
         otherFile.name.toLowerCase() ===
-          file.name.toLowerCase() &&
+        file.name.toLowerCase() &&
         otherFile.size === file.size &&
         otherFile.lastModified === file.lastModified,
     );
@@ -79,7 +73,6 @@ export function KycPage({
           ? "Enter 13 or 17 digits."
           : "Check the document number format."
       : "";
-  const { minDate, maxDate } = getBirthDateBounds();
 
   return (
     <>
@@ -106,50 +99,36 @@ export function KycPage({
           />
         </label>
         <label
-          className={`form-field ${(attempted || Boolean(kyc.birthDate)) && !birthDateIsValid ? "field-invalid" : ""}`}
-        >
-          <span className="field-label">
-            Date of birth <b className="required-star">*</b>
-          </span>
-          <CalendarInput
-            value={kyc.birthDate}
-            onChange={(value) =>
-              onChange("birthDate", value)
-            }
-            error={
-              !(attempted || kyc.birthDate)
-                ? ""
-                : !kyc.birthDate
-                  ? "Choose your date of birth (age 18–55)."
-                  : !isBirthDateAllowed(kyc.birthDate)
-                    ? "Applicant age must be between 18 and 55."
-                    : ""
-            }
-            minDate={minDate}
-            maxDate={maxDate}
-          />
-        </label>
-        <label
           className={`form-field ${attempted && !kyc.gender ? "field-invalid" : ""}`}
         >
           <span className="field-label">
             Gender <b className="required-star">*</b>
           </span>
-          <span className="select-wrap">
-            <select
-              value={kyc.gender}
-              onChange={(event) =>
-                onChange("gender", event.target.value)
-              }
-            >
-              <option value="">Select gender</option>
-              <option>Female</option>
-              <option>Male</option>
-              <option>Other</option>
-              <option>Prefer not to say</option>
-            </select>
-            <ChevronDown size={15} />
-          </span>
+
+          {String(productId) === "51" ? (
+            <input
+              type="text"
+              value="Female"
+              readOnly
+              className="readonly-field"
+            />
+          ) : (
+            <span className="select-wrap">
+              <select
+                value={kyc.gender}
+                onChange={(event) =>
+                  onChange("gender", event.target.value)
+                }
+              >
+                <option value="">Select gender</option>
+                <option>Female</option>
+                <option>Male</option>
+                <option>Other</option>
+                <option>Prefer not to say</option>
+              </select>
+              <ChevronDown size={15} />
+            </span>
+          )}
         </label>
         <label
           className={`form-field ${(attempted || Boolean(kyc.fatherName)) && !kyc.fatherName.trim() ? "field-invalid" : ""}`}
@@ -189,6 +168,8 @@ export function KycPage({
           </span>
           <input
             value={kyc.mobile}
+            readOnly={mobileIsLocked}
+            className={mobileIsLocked ? "readonly-field" : ""}
             onChange={(event) =>
               onChange(
                 "mobile",
@@ -256,7 +237,7 @@ export function KycPage({
             }
             inputMode={
               kyc.idType === "National ID" ||
-              kyc.idType === "Birth certificate"
+                kyc.idType === "Birth certificate"
                 ? "numeric"
                 : "text"
             }

@@ -7,7 +7,6 @@ import {
   createPolicyPdf,
   findProduct,
   formatTaka,
-  isBirthDateAllowed,
   readSavedKyc,
   readSavedNominee,
   readSavedOptions,
@@ -22,16 +21,63 @@ import { NomineePage } from "./pages/NomineePage";
 import { ReviewPage } from "./pages/ReviewPage";
 import { PaymentPage } from "./pages/PaymentPage";
 import { ConfirmationPage } from "./pages/ConfirmationPage";
+import { CalendarInput } from "./components/CalendarInput";
+
+function isValidBirthDate(value) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return false;
+
+  const [year, month, day] = value.split("-").map(Number);
+
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() + 1 === month &&
+    date.getDate() === day &&
+    date <= new Date(new Date().toDateString())
+  );
+}
+
+function calculateCompletedAge(birthDate) {
+  if (!isValidBirthDate(birthDate)) return null;
+
+  const [year, month, day] = birthDate.split("-").map(Number);
+  const today = new Date();
+
+  let age = today.getFullYear() - year;
+
+  if (
+    today.getMonth() + 1 < month ||
+    (today.getMonth() + 1 === month && today.getDate() < day)
+  ) {
+    age--;
+  }
+
+  return age;
+}
 
 function App() {
 
   const [csrfToken, setCsrfToken] = useState("");
+
+  const [partnerClientId, setPartnerClientId] = useState("");
+  const [lead, setLead] = useState(null);
+  const [requiresMobile, setRequiresMobile] = useState(false);
+  const [mobileSubmitting, setMobileSubmitting] = useState(false);
+  const [mobileError, setMobileError] = useState("");
 
   const [options, setOptions] = useState(readSavedOptions);
   const [currentPage, setCurrentPage] = useState(1);
   const launchStarted = useRef(false);
   const [entryStatus, setEntryStatus] = useState("checking");
   const [entryError, setEntryError] = useState("");
+  const [catalogue, setCatalogue] = useState([]);
+  const selectedCatalogueProduct = catalogue.find(
+    (item) => item.productId === options.productId,
+  );
+  const [catalogueLoading, setCatalogueLoading] = useState(false);
+  const [catalogueError, setCatalogueError] = useState("");
   const [partner, setPartner] = useState("direct");
   const [kyc, setKyc] = useState(
     () =>
@@ -135,10 +181,18 @@ function App() {
         }
 
         // The backend has already validated and consumed the partner launch.
-        const channel =
-          data.partnerClientId === "upay_wallet" ? "upay" : "direct";
+
+        // The backend has validated and consumed the partner launch.
+        const clientId = data.partnerClientId;
+
+        if (!clientId) {
+          throw new Error("Partner identity was not returned.");
+        }
+
+        const channel = clientId === "upay_wallet" ? "upay" : "direct";
 
         setPartner(channel);
+        setPartnerClientId(clientId);
         setCsrfToken(data.csrfToken);
 
         if (channel !== "direct") {
@@ -148,7 +202,59 @@ function App() {
           }));
         }
 
+        // Retrieve the lead and customer information associated
+        // with this newly created browser session.
+        const leadResponse = await fetch(
+          `${backendUrl}/api/v1/browser/lead/current`,
+          {
+            method: "GET",
+            credentials: "include",
+            headers: {
+              "X-Client-ID": import.meta.env.VITE_BROWSER_CLIENT_ID,
+            },
+          },
+        );
+
+        const leadData = await leadResponse.json().catch(() => ({}));
+
+        if (!leadResponse.ok || leadData.status !== "success") {
+          throw new Error(
+            leadData.message ||
+            leadData.error ||
+            "Unable to retrieve customer journey information.",
+          );
+        }
+
+        const prefill = leadData.prefill || {};
+        const customerKyc = prefill.kyc || {};
+
+        setKyc((current) => ({
+          ...current,
+          name: customerKyc.name || prefill.name || current.name,
+          birthDate: customerKyc.birthDate || prefill.birthDate || current.birthDate,
+          gender: customerKyc.gender || current.gender,
+          fatherName: customerKyc.fatherName || current.fatherName,
+          motherName: customerKyc.motherName || current.motherName,
+          mobile: leadData.lead?.mobile || prefill.mobile || current.mobile,
+          idType: customerKyc.idType || current.idType,
+          idNumber: customerKyc.idNumber || current.idNumber,
+          address: customerKyc.address || current.address,
+        }));
+
+        setLead(leadData.lead || null);
+
+        const resolvedMobile =
+          leadData.lead?.mobile || prefill.mobile || "";
+
+        const resolvedBirthDate =
+          customerKyc.birthDate || prefill.birthDate || "";
+
+        setRequiresMobile(
+          !resolvedMobile || !isValidBirthDate(resolvedBirthDate)
+        );
+
         setEntryStatus("ready");
+
       } catch (error) {
         setEntryError(
           error.message || "Unable to validate the partner launch. Please start again from the partner.",
@@ -160,11 +266,89 @@ function App() {
     exchangeLaunch();
   }, []);
 
+  useEffect(() => {
+    if (
+      entryStatus !== "ready" ||
+      requiresMobile ||
+      !isValidBirthDate(kyc.birthDate)
+    ) {
+      return;
+    }
+
+    const age = calculateCompletedAge(kyc.birthDate);
+
+    if (age === null || age < 0 || age > 120) {
+      setCatalogue([]);
+      setCatalogueError("Unable to determine customer age.");
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function loadCatalogue() {
+      setCatalogueLoading(true);
+      setCatalogueError("");
+
+      try {
+        const backendUrl = (
+          import.meta.env.VITE_SECURED_BACKEND_URL ||
+          "http://localhost:5004"
+        ).replace(/\/+$/, "");
+
+        const response = await fetch(
+          `${backendUrl}/api/v1/browser/products?age=${age}`,
+          {
+            method: "GET",
+            credentials: "include",
+            headers: {
+              "X-Client-ID": import.meta.env.VITE_BROWSER_CLIENT_ID,
+            },
+            signal: controller.signal,
+          },
+        );
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok || data.status !== "success") {
+          throw new Error(
+            data.message ||
+            data.error ||
+            "Unable to load available insurance products.",
+          );
+        }
+
+        setCatalogue(Array.isArray(data.products) ? data.products : []);
+      } catch (error) {
+        if (error.name === "AbortError") return;
+
+        setCatalogue([]);
+        setCatalogueError(
+          error.message || "Unable to load insurance products.",
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setCatalogueLoading(false);
+        }
+      }
+    }
+
+    loadCatalogue();
+
+    return () => controller.abort();
+  }, [entryStatus, requiresMobile, kyc.birthDate]);
+
 
   function updateOption(field, value) {
     setOptions((current) => ({
       ...current,
       [field]: value,
+    }));
+  }
+
+  function updatePlanOptions(nextOptions) {
+    setOptions((current) => ({
+      ...current,
+      ...nextOptions,
     }));
   }
 
@@ -174,49 +358,106 @@ function App() {
   }
 
 
-  function selectCategory(category) {
-    setOptions((current) => {
-      const savedSelection =
-        current.categorySelections?.[category] || {
-          productId: "",
-          variantId: "",
-        };
+  function selectProduct(productId, term, faceValue) {
+    const selected = catalogue.find(
+      (item) => item.productId === productId,
+    );
 
-      return {
+    if (!selected) return;
+
+    const selectedTerm = selected.terms?.find(
+      (item) => Number(item.term) === Number(term),
+    );
+
+    const selectedFace = selectedTerm?.faceValues?.find(
+      (item) => Number(item.faceValue) === Number(faceValue),
+    );
+
+    const firstMode = selectedFace?.paymentModes?.[0];
+
+    if (!selectedTerm || !selectedFace || !firstMode) return;
+
+    if (String(productId) === "51") {
+      setKyc((current) => ({
         ...current,
-        category,
-        productId: savedSelection.productId,
-        variantId: savedSelection.variantId,
-      };
-    });
-  }
-
-
-
-  function selectProduct(productId, variantId) {
-    const selected = findProduct(productId);
-    if (!selected || selected.proposed) return;
-
-    const selectedVariant =
-      variantId || selected.variants?.[0]?.id || "";
+        gender: "Female",
+      }));
+    }
 
     setOptions((current) => ({
       ...current,
       productId,
-      variantId: selectedVariant,
-      categorySelections: {
-        ...current.categorySelections,
-        [selected.category]: {
-          productId,
-          variantId: selectedVariant,
-        },
-      },
+      term: selectedTerm.term,
+      faceValue: selectedFace.faceValue,
+      modeCode: firstMode.modeCode,
+      selectedBenefitIds: firstMode.benefits
+        .filter((benefit) => benefit.isMandatory)
+        .map((benefit) => benefit.benefitId),
     }));
   }
 
 
   function updateKyc(field, value) {
     setKyc((current) => ({ ...current, [field]: value }));
+  }
+
+  async function submitMobile() {
+    const mobile = kyc.mobile.replace(/\D/g, "");
+
+    if (!/^01[3-9]\d{8}$/.test(mobile)) {
+      setMobileError("Enter a valid 11-digit Bangladesh mobile number.");
+      return;
+    }
+
+    if (!isValidBirthDate(kyc.birthDate)) {
+      setMobileError("Please select a valid date of birth.");
+      return;
+    }
+
+    setMobileSubmitting(true);
+    setMobileError("");
+
+    try {
+      const backendUrl = (
+        import.meta.env.VITE_SECURED_BACKEND_URL ||
+        "http://localhost:5004"
+      ).replace(/\/+$/, "");
+
+      const response = await fetch(
+        `${backendUrl}/api/v1/browser/lead/mobile`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Client-ID": import.meta.env.VITE_BROWSER_CLIENT_ID,
+            "X-CSRF-Token": csrfToken,
+          },
+          body: JSON.stringify({
+            mobile,
+            birthDate: kyc.birthDate,
+          }),
+        },
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || data.status !== "success" || !data.lead?.leadId) {
+        throw new Error(
+          data.message || data.error || "Unable to save your mobile number.",
+        );
+      }
+
+      setKyc((current) => ({ ...current, mobile }));
+      setLead(data.lead);
+      setRequiresMobile(false);
+      setMobileError("");
+      goToPage(1);
+    } catch (error) {
+      setMobileError(error.message || "Unable to save your mobile number.");
+    } finally {
+      setMobileSubmitting(false);
+    }
   }
 
   function updateNominee(field, value) {
@@ -247,7 +488,7 @@ function App() {
   );
   const kycIsValid = Boolean(
     kyc.name.trim() &&
-    isBirthDateAllowed(kyc.birthDate) &&
+    isValidBirthDate(kyc.birthDate) &&
     kyc.gender &&
     kyc.fatherName.trim() &&
     kyc.motherName.trim() &&
@@ -365,90 +606,171 @@ function App() {
   return (
     <main className="purchase-app">
       <div className="flow-card">
-        {currentPage > 0 && (
-          <Stepper currentPage={currentPage} />
-        )}
-        {currentPage === 1 && (
-          <TypePage
-            selectedCategory={options.category}
-            onChoose={(value) => {
-              selectCategory(value);
-              goToPage(2);
-            }}
-          />
-        )}
-        {currentPage === 2 && (
-          <ProductPage
-            category={options.category || "life"}
-            selectedProductId={options.productId}
-            selectedVariantId={options.variantId}
-            onSelect={selectProduct}
-            onBack={() => goToPage(1)}
-            onContinue={() => goToPage(3)}
-          />
-        )}
-        {currentPage === 3 && (
-          <KycPage
-            kyc={kyc}
-            onChange={updateKyc}
-            files={files}
-            onFile={updateFile}
-            onBack={() => goToPage(2)}
-            onContinue={() => goToPage(4)}
-            valid={kycIsValid}
-          />
-        )}
-        {currentPage === 4 && (
-          <NomineePage
-            nominee={nominee}
-            onChange={updateNominee}
-            files={files}
-            onFile={updateFile}
-            onBack={() => goToPage(3)}
-            onContinue={() => goToPage(5)}
-            valid={nomineeIsValid}
-          />
-        )}
-        {currentPage === 5 && product && variant && (
-          <ReviewPage
-            product={product}
-            variant={variant}
-            kyc={kyc}
-            nominee={nominee}
-            accepted={accepted}
-            onAccept={setAccepted}
-            onBack={() => goToPage(4)}
-            onEditProduct={() => goToPage(2)}
-            onContinue={openPaymentPage}
-          />
-        )}
-        {currentPage === 6 && product && variant && (
-          <PaymentPage
-            product={product}
-            variant={variant}
-            partner={partner}
-            kyc={kyc}
-            invoice={invoice}
-            paymentMethod={options.paymentMethod}
-            policyNumber={policyNumber}
-            documentUrl={documentUrl}
-            onPaymentMethod={(value) =>
-              updateOption("paymentMethod", value)
-            }
-            onBack={() => goToPage(5)}
-            onPay={completeDemoPayment}
-          />
-        )}
-        {currentPage === 7 && product && variant && (
-          <ConfirmationPage
-            product={product}
-            variant={variant}
-            kyc={kyc}
-            paymentMethod={options.paymentMethod}
-            invoice={invoice}
-            onRestart={restart}
-          />
-        )}
+        {requiresMobile ?
+          (
+            <>
+              <div className="page-title">
+                <span>Customer information</span>
+                <h1>Enter your mobile number</h1>
+                <p>
+                  Please provide your Bangladesh mobile number
+                  to start your secure purchase journey.
+                </p>
+              </div>
+
+              <div className="form-grid">
+                <label className="form-field full-field">
+                  <span className="field-label">
+                    Mobile number <b className="required-star">*</b>
+                  </span>
+                  <input
+                    type="tel"
+                    value={kyc.mobile}
+                    onChange={(event) => {
+                      setKyc((current) => ({
+                        ...current,
+                        mobile: event.target.value
+                          .replace(/\D/g, "")
+                          .slice(0, 11),
+                      }));
+                      setMobileError("");
+                    }}
+                    placeholder="01XXXXXXXXX"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    maxLength={11}
+                    disabled={mobileSubmitting}
+                  />
+                  {mobileError && (
+                    <small className="field-error" role="alert">
+                      {mobileError}
+                    </small>
+                  )}
+                </label>
+
+                <label className="form-field full-field">
+                  <span className="field-label">
+                    Date of birth <b className="required-star">*</b>
+                  </span>
+                  <CalendarInput
+                    value={kyc.birthDate}
+                    onChange={(value) => {
+                      setKyc((current) => ({ ...current, birthDate: value }));
+                      setMobileError("");
+                    }}
+                    error={
+                      kyc.birthDate && !isValidBirthDate(kyc.birthDate)
+                        ? "Select a valid date that is not in the future."
+                        : ""
+                    }
+                  />
+                </label>
+
+              </div>
+
+              <div className="page-actions">
+                <button
+                  type="button"
+                  className="button button-next"
+                  disabled={mobileSubmitting}
+                  onClick={submitMobile}
+                >
+                  {mobileSubmitting ? "Saving..." : "Continue"}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {currentPage > 0 && (
+                <Stepper currentPage={currentPage} />
+              )}
+              {currentPage === 1 && (
+                <TypePage
+                  products={catalogue}
+                  loading={catalogueLoading}
+                  error={catalogueError}
+                  selectedProductId={options.productId}
+                  selectedFaceValue={options.faceValue}
+                  onSelect={selectProduct}
+                  onBack={() => { }}
+                  onContinue={() => goToPage(2)}
+                />
+              )}
+
+              {currentPage === 2 && (
+                <ProductPage
+                  product={selectedCatalogueProduct}
+                  options={options}
+                  onChange={updatePlanOptions}
+                  onBack={() => goToPage(1)}
+                  onContinue={() => goToPage(3)}
+                />
+              )}
+              {currentPage === 3 && (
+                <KycPage
+                  kyc={kyc}
+                  onChange={updateKyc}
+                  files={files}
+                  onFile={updateFile}
+                  onBack={() => goToPage(2)}
+                  onContinue={() => goToPage(4)}
+                  valid={kycIsValid}
+                  productId={options.productId}
+                />
+              )}
+              {currentPage === 4 && (
+                <NomineePage
+                  nominee={nominee}
+                  onChange={updateNominee}
+                  files={files}
+                  onFile={updateFile}
+                  onBack={() => goToPage(3)}
+                  onContinue={() => goToPage(5)}
+                  valid={nomineeIsValid}
+                />
+              )}
+              {currentPage === 5 && product && variant && (
+                <ReviewPage
+                  product={product}
+                  variant={variant}
+                  kyc={kyc}
+                  nominee={nominee}
+                  accepted={accepted}
+                  onAccept={setAccepted}
+                  onBack={() => goToPage(4)}
+                  onEditProduct={() => goToPage(2)}
+                  onContinue={openPaymentPage}
+                />
+              )}
+              {currentPage === 6 && product && variant && (
+                <PaymentPage
+                  product={product}
+                  variant={variant}
+                  partner={partner}
+                  kyc={kyc}
+                  invoice={invoice}
+                  paymentMethod={options.paymentMethod}
+                  policyNumber={policyNumber}
+                  documentUrl={documentUrl}
+                  onPaymentMethod={(value) =>
+                    updateOption("paymentMethod", value)
+                  }
+                  onBack={() => goToPage(5)}
+                  onPay={completeDemoPayment}
+                />
+              )}
+              {currentPage === 7 && product && variant && (
+                <ConfirmationPage
+                  product={product}
+                  variant={variant}
+                  kyc={kyc}
+                  paymentMethod={options.paymentMethod}
+                  invoice={invoice}
+                  onRestart={restart}
+                />
+              )}
+            </>
+          )}
       </div>
     </main>
   );

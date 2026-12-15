@@ -43,35 +43,33 @@ export function validateIdNumber(type, value) {
   return /^[A-Za-z0-9-]{5,25}$/.test(clean);
 }
 
-export function getBirthDateBounds(today = new Date()) {
-  const minDate = new Date(
-    today.getFullYear() - 55,
-    today.getMonth(),
-    today.getDate(),
-  );
-  const maxDate = new Date(
-    today.getFullYear() - 18,
-    today.getMonth(),
-    today.getDate(),
-  );
-  return { minDate, maxDate };
-}
+// export function getBirthDateBounds(today = new Date()) {
+//   const minDate = new Date(
+//     today.getFullYear() - 55,
+//     today.getMonth(),
+//     today.getDate(),
+//   );
+//   const maxDate = new Date(
+//     today.getFullYear() - 18,
+//     today.getMonth(),
+//     today.getDate(),
+//   );
+//   return { minDate, maxDate };
+// }
 
-export function isBirthDateAllowed(value) {
-  if (!value) return false;
-  const date = new Date(`${value}T00:00:00`);
-  const { minDate, maxDate } = getBirthDateBounds();
-  return date >= minDate && date <= maxDate;
-}
+// export function isBirthDateAllowed(value) {
+//   if (!value) return false;
+//   const date = new Date(`${value}T00:00:00`);
+//   const { minDate, maxDate } = getBirthDateBounds();
+//   return date >= minDate && date <= maxDate;
+// }
 
 export function formatTaka(amount) {
   return `Tk ${new Intl.NumberFormat("en-BD").format(amount)}`;
 }
 
 export function findProduct(productId) {
-  return products.find(
-    (product) => product.id === productId,
-  );
+  return products.find((product) => product.id === productId);
 }
 
 
@@ -81,42 +79,6 @@ export function readSavedOptions() {
   try {
     const saved = draft?.options || draft || {};
 
-    const getValidSelection = (category, selection) => {
-      const product = findProduct(selection?.productId);
-
-      if (
-        !product ||
-        product.proposed ||
-        product.category !== category
-      ) {
-        return { productId: "", variantId: "" };
-      }
-
-      const variantIsValid = product.variants?.some(
-        (variant) => variant.id === selection?.variantId,
-      );
-
-      return {
-        productId: product.id,
-        variantId: variantIsValid
-          ? selection.variantId
-          : product.variants?.[0]?.id || "",
-      };
-    };
-
-    const categorySelections = {
-      life: getValidSelection(
-        "life",
-        saved.categorySelections?.life ||
-        (saved.category === "life" ? saved : {}),
-      ),
-      health: getValidSelection(
-        "health",
-        saved.categorySelections?.health ||
-        (saved.category === "health" ? saved : {}),
-      ),
-    };
-
     const paymentIsValid = paymentMethods.some(
       (method) => method.id === saved.paymentMethod,
     );
@@ -125,23 +87,49 @@ export function readSavedOptions() {
       saved.nomineeRelationship,
     );
 
-    const category = ["life", "health"].includes(saved.category)
-      ? saved.category
-      : "life";
+    const selectedBenefitIds = Array.isArray(
+      saved.selectedBenefitIds,
+    )
+      ? [...new Set(saved.selectedBenefitIds)]
+      : [];
 
     return {
-      category,
-      ...categorySelections[category],
-      categorySelections,
+      productId:
+        typeof saved.productId === "string"
+          ? saved.productId
+          : "",
+
+      term:
+        saved.term !== null &&
+          saved.term !== undefined &&
+          Number.isFinite(Number(saved.term))
+          ? Number(saved.term)
+          : null,
+
+      faceValue:
+        saved.faceValue !== null &&
+          saved.faceValue !== undefined &&
+          Number.isFinite(Number(saved.faceValue))
+          ? Number(saved.faceValue)
+          : null,
+
+      modeCode:
+        typeof saved.modeCode === "string"
+          ? saved.modeCode
+          : "",
+
+      selectedBenefitIds,
+
       paymentMethod: paymentIsValid
         ? saved.paymentMethod
         : "upay",
+
       nomineeRelationship: relationshipIsValid
         ? saved.nomineeRelationship
         : "Spouse",
     };
   } catch {
-    return emptyOptions;
+    return { ...emptyOptions };
   }
 }
 
@@ -162,9 +150,7 @@ export function saveOptions(options, customerData = {}) {
         Boolean,
       );
     if (
-      options.category ||
-      options.productId ||
-      hasCustomerData
+      options.productId || hasCustomerData
     ) {
       localStorage.setItem(
         STORAGE_KEY,

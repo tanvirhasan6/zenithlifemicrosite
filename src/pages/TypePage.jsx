@@ -1,62 +1,106 @@
-import {
-  ArrowRight,
-  HeartPulse,
-  Shield,
-} from "lucide-react";
-import { PageTitle } from "../components/FlowChrome";
 
-export function TypePage({ selectedCategory, onChoose }) {
+import { Check, Shield } from "lucide-react";
+import { PageTitle, PageActions } from "../components/FlowChrome";
+import { formatTaka } from "../utils/purchase";
+
+export function TypePage({
+  products = [],
+  loading,
+  error,
+  selectedProductId,
+  selectedFaceValue,
+  onSelect,
+  onBack,
+  onContinue,
+}) {
   return (
     <>
       <PageTitle
-        eyebrow="Coverage type"
-        title="What would you like to protect?"
-        description="Choose a coverage category to see the available plans."
+        eyebrow="Available products"
+        title="Choose your insurance plan"
+        description="Select your preferred sum assured to configure your plan."
       />
-      <div className="type-grid">
-        <button
-          className={`type-card ${selectedCategory === "life" ? "selected" : ""}`}
-          onClick={() => onChoose("life")}
-        >
-          <span className="type-icon">
-            <Shield size={24} />
-          </span>
-          <span className="type-copy">
-            <strong>Life coverage</strong>
-            <small>Life protection and savings plans</small>
-          </span>
-          <span className="type-count">4 plans</span>
-          <span
-            className="type-arrow-button"
-            aria-hidden="true"
-          >
-            <ArrowRight size={17} />
-          </span>
-        </button>
-        <button
-          className={`type-card ${selectedCategory === "health" ? "selected" : ""}`}
-          onClick={() => onChoose("health")}
-        >
-          <span className="type-icon">
-            <HeartPulse size={24} />
-          </span>
-          <span className="type-copy">
-            <strong>Health coverage</strong>
-            <small>Health benefits and care plans</small>
-          </span>
-          <span className="type-count">4 plans</span>
-          <span
-            className="type-arrow-button"
-            aria-hidden="true"
-          >
-            <ArrowRight size={17} />
-          </span>
-        </button>
+
+      {loading && <p>Loading available insurance products...</p>}
+
+      {error && (
+        <p className="field-error" role="alert">{error}</p>
+      )}
+
+      {!loading && !error && products.length === 0 && (
+        <p>No insurance products are currently available for your age.</p>
+      )}
+
+      <div className="product-list catalogue-product-list">
+        {products.map((product) => {
+          const firstTerm = product.terms?.[0];
+          const faceValues = firstTerm?.faceValues || [];
+          const selected = selectedProductId === product.productId;
+
+          return (
+            <article
+              key={product.productId}
+              className={`product-card ${selected ? "selected" : ""}`}
+            >
+              <div className="product-card-heading">
+                <span className="product-card-icon">
+                  <Shield size={21} />
+                </span>
+                <div>
+                  <span className="product-kind">Insurance product</span>
+                  <h2>{product.name}</h2>
+                  {product.nameBn && <p>{product.nameBn}</p>}
+                </div>
+              </div>
+
+              <p className="product-description">
+                Eligible age: {product.eligibility.minAge}–{product.eligibility.maxAge} years
+              </p>
+
+              <p className="field-label">Choose sum assured</p>
+
+              <div className="sum-assured-options">
+                {faceValues.map((item) => {
+                  const active =
+                    selected &&
+                    Number(selectedFaceValue) === Number(item.faceValue);
+
+                  return (
+                    <button
+                      key={item.faceValue}
+                      type="button"
+                      className={`sum-assured-button ${active ? "selected" : ""}`}
+                      aria-pressed={active}
+                      onClick={() =>
+                        onSelect(
+                          product.productId,
+                          firstTerm.term,
+                          item.faceValue,
+                        )
+                      }
+                    >
+                      {active && <Check size={15} />}
+                      {formatTaka(item.faceValue)}
+                    </button>
+                  );
+                })}
+              </div>
+            </article>
+          );
+        })}
       </div>
-      <p className="type-hint">
-        Choose a card to continue. You can change this
-        later.
-      </p>
+
+      <PageActions
+        onBack={onBack}
+        onContinue={onContinue}
+        continueLabel="Configure plan"
+        disabled={
+          !selectedProductId ||
+          selectedFaceValue === null ||
+          selectedFaceValue === undefined ||
+          loading
+        }
+      />
     </>
   );
 }

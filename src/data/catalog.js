@@ -1,7 +1,7 @@
 export const STORAGE_KEY = "zenith-life-purchase-options";
 export const pageNames = [
-  "Cover type",
   "Products",
+  "Plan configuration",
   "KYC",
   "Nominee",
   "Review",
@@ -206,13 +206,11 @@ export const landingParties = [
 ];
 
 export const emptyOptions = {
-  category: "",
   productId: "",
-  variantId: "",
-  categorySelections: {
-    life: { productId: "", variantId: "" },
-    health: { productId: "", variantId: "" },
-  },
+  term: null,
+  faceValue: null,
+  modeCode: "",
+  selectedBenefitIds: [],
   paymentMethod: "upay",
   nomineeRelationship: "Spouse",
 };

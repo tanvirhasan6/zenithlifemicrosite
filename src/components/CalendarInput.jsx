@@ -1,24 +1,23 @@
-import { useState } from "react";
+
+import { useEffect, useRef, useState } from "react";
 import {
   CalendarDays,
   ChevronDown,
   ChevronRight,
 } from "lucide-react";
-import { getBirthDateBounds } from "../utils/purchase";
 
 export function CalendarInput({
   value,
   onChange,
   error,
-  minDate: requestedMinDate,
-  maxDate: requestedMaxDate,
+  minDate,
+  maxDate = new Date(),
 }) {
-  const bounds = getBirthDateBounds();
-  const minDate = requestedMinDate || bounds.minDate;
-  const maxDate = requestedMaxDate || bounds.maxDate;
+  const today = new Date();
   const initialDate = value
     ? new Date(`${value}T12:00:00`)
-    : maxDate;
+    : today;
+
   const [month, setMonth] = useState(
     new Date(
       initialDate.getFullYear(),
@@ -27,6 +26,28 @@ export function CalendarInput({
     ),
   );
   const [open, setOpen] = useState(false);
+
+  const calendarRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handleOutsideClick(event) {
+      if (
+        calendarRef.current &&
+        !calendarRef.current.contains(event.target)
+      ) {
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handleOutsideClick);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsideClick);
+    };
+  }, [open]);
+
   const monthOptions = Array.from(
     { length: 12 },
     (_, index) =>
@@ -34,21 +55,25 @@ export function CalendarInput({
         month: "long",
       }),
   );
-  const currentYear = new Date().getFullYear();
+
+  const currentYear = today.getFullYear();
   const yearOptions = Array.from(
-    { length: currentYear - minDate.getFullYear() + 1 },
+    { length: currentYear - 1899 },
     (_, index) => currentYear - index,
   );
+
   const firstDay = new Date(
     month.getFullYear(),
     month.getMonth(),
     1,
   ).getDay();
+
   const daysInMonth = new Date(
     month.getFullYear(),
     month.getMonth() + 1,
     0,
   ).getDate();
+
   const cells = Array.from(
     { length: Math.ceil((firstDay + daysInMonth) / 7) * 7 },
     (_, index) => {
@@ -62,6 +87,7 @@ export function CalendarInput({
     const monthNumber = String(
       month.getMonth() + 1,
     ).padStart(2, "0");
+
     onChange(
       `${year}-${monthNumber}-${String(day).padStart(2, "0")}`,
     );
@@ -69,7 +95,7 @@ export function CalendarInput({
   }
 
   return (
-    <div className="calendar-field">
+    <div className="calendar-field" ref={calendarRef}>
       <button
         className={`calendar-trigger ${error ? "has-error" : ""}`}
         type="button"
@@ -79,13 +105,12 @@ export function CalendarInput({
         <CalendarDays size={17} />
         <span>
           {value
-            ? new Date(
-                `${value}T12:00:00`,
-              ).toLocaleDateString()
+            ? new Date(`${value}T12:00:00`).toLocaleDateString()
             : "Select your date of birth"}
         </span>
         <ChevronDown size={15} />
       </button>
+
       {open && (
         <div className="calendar-popover">
           <div className="calendar-heading">
@@ -109,6 +134,7 @@ export function CalendarInput({
                   </option>
                 ))}
               </select>
+
               <select
                 aria-label="Select year"
                 value={month.getFullYear()}
@@ -129,12 +155,12 @@ export function CalendarInput({
                 ))}
               </select>
             </span>
+
             <button
               type="button"
               aria-label="Next month"
               disabled={
-                month.getFullYear() ===
-                  maxDate.getFullYear() &&
+                month.getFullYear() === maxDate.getFullYear() &&
                 month.getMonth() === maxDate.getMonth()
               }
               onClick={() =>
@@ -150,43 +176,49 @@ export function CalendarInput({
               <ChevronRight size={17} />
             </button>
           </div>
+
           <div className="calendar-grid calendar-weekdays">
             {"SMTWTFS".split("").map((day, index) => (
               <span key={`${day}-${index}`}>{day}</span>
             ))}
           </div>
+
           <div className="calendar-grid">
-            {cells.map((day, index) => (
-              <button
-                type="button"
-                className={
-                  value ===
-                  `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
-                    ? "day selected"
-                    : "day"
-                }
-                disabled={
-                  !day ||
-                  new Date(
-                    month.getFullYear(),
-                    month.getMonth(),
-                    day,
-                  ) < minDate ||
-                  new Date(
-                    month.getFullYear(),
-                    month.getMonth(),
-                    day,
-                  ) > maxDate
-                }
-                key={index}
-                onClick={() => day && chooseDay(day)}
-              >
-                {day || ""}
-              </button>
-            ))}
+            {cells.map((day, index) => {
+              const date = day
+                ? new Date(
+                  month.getFullYear(),
+                  month.getMonth(),
+                  day,
+                )
+                : null;
+
+              return (
+                <button
+                  type="button"
+                  className={
+                    day &&
+                      value ===
+                      `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+                      ? "day selected"
+                      : "day"
+                  }
+                  disabled={
+                    !day ||
+                    (minDate && date < minDate) ||
+                    date > maxDate
+                  }
+                  key={index}
+                  onClick={() => day && chooseDay(day)}
+                >
+                  {day || ""}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
+
       {error && (
         <small className="field-error">{error}</small>
       )}
