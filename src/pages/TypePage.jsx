@@ -18,7 +18,7 @@ export function TypePage({
       <PageTitle
         eyebrow="Available products"
         title="Choose your insurance plan"
-        description="Select your preferred sum assured to configure your plan."
+        description="Select your preferred Coverage to configure your plan."
       />
 
       {loading && <p>Loading available insurance products...</p>}
@@ -57,7 +57,7 @@ export function TypePage({
                 Eligible age: {product.eligibility.minAge}–{product.eligibility.maxAge} years
               </p>
 
-              <p className="field-label">Choose sum assured</p>
+              <p className="field-label">Choose Coverage</p>
 
               <div className="sum-assured-options">
                 {faceValues.map((item) => {

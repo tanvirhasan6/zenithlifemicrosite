@@ -76,13 +76,11 @@ export function ProductPage({
     selectedMode?.instalmentsPerYear || 1,
   );
 
-  const annualPremium =
-    Math.round(instalmentPremium * instalmentsPerYear * 100) / 100;
 
   if (!product || !selectedTerm || !selectedFaceValue || !selectedMode) {
     return (
       <p role="alert">
-        Please select a valid product and sum assured first.
+        Please select a valid product and Coverage first.
       </p>
     );
   }
@@ -127,7 +125,7 @@ export function ProductPage({
   return (
     <>
       <PageTitle
-        eyebrow="Plan configuration"
+        eyebrow="Planning"
         title={product.name}
         description="Review your policy details, choose a payment frequency and select your benefits."
       />
@@ -141,7 +139,7 @@ export function ProductPage({
         </div>
 
         <div className="product-premium">
-          <span>Sum assured</span>
+          <span>Coverage</span>
           <strong>{formatTaka(selectedFaceValue.faceValue)}</strong>
         </div>
       </section>
@@ -237,11 +235,6 @@ export function ProductPage({
         <div className="product-premium">
           <span>{selectedMode.modeName} premium</span>
           <strong>{formatTaka(instalmentPremium)}</strong>
-        </div>
-
-        <div className="product-premium">
-          <span>Annual premium</span>
-          <strong>{formatTaka(annualPremium)}</strong>
         </div>
 
         <p className="product-description">

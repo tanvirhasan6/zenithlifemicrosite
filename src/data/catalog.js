@@ -1,7 +1,7 @@
 export const STORAGE_KEY = "zenith-life-purchase-options";
 export const pageNames = [
   "Products",
-  "Plan configuration",
+  "Planning",
   "KYC",
   "Nominee",
   "Review",

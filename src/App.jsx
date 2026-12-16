@@ -12,6 +12,7 @@ import {
   readSavedOptions,
   saveOptions,
   validateIdNumber,
+  readSavedCurrentPage
 } from "./utils/purchase";
 import { Stepper } from "./components/FlowChrome";
 import { TypePage } from "./pages/TypePage";
@@ -64,19 +65,22 @@ function App() {
   const [partnerClientId, setPartnerClientId] = useState("");
   const [lead, setLead] = useState(null);
   const [requiresMobile, setRequiresMobile] = useState(false);
+  const [mobileProvidedByPartner, setMobileProvidedByPartner] = useState(false);
   const [mobileSubmitting, setMobileSubmitting] = useState(false);
   const [mobileError, setMobileError] = useState("");
 
   const [options, setOptions] = useState(readSavedOptions);
   const [currentPage, setCurrentPage] = useState(1);
+  const [pendingRestorePage, setPendingRestorePage] = useState(1);
   const launchStarted = useRef(false);
   const [entryStatus, setEntryStatus] = useState("checking");
   const [entryError, setEntryError] = useState("");
   const [catalogue, setCatalogue] = useState([]);
   const selectedCatalogueProduct = catalogue.find(
-    (item) => item.productId === options.productId,
+    (item) => String(item.productId) === String(options.productId),
   );
   const [catalogueLoading, setCatalogueLoading] = useState(false);
+  const [catalogueLoaded, setCatalogueLoaded] = useState(false);
   const [catalogueError, setCatalogueError] = useState("");
   const [partner, setPartner] = useState("direct");
   const [kyc, setKyc] = useState(
@@ -122,8 +126,15 @@ function App() {
       (item) => item.id === options.variantId,
     ) || product?.variants?.[0];
   useEffect(() => {
-    saveOptions(options, { kyc, nominee });
-  }, [options, kyc, nominee]);
+    if (entryStatus !== "ready") return;
+
+    saveOptions(options, {
+      kyc,
+      nominee,
+      currentPage,
+    });
+  }, [entryStatus, options, kyc, nominee, currentPage]);
+
   useEffect(() => {
     if (launchStarted.current) return;
     launchStarted.current = true;
@@ -140,77 +151,132 @@ function App() {
       );
     }
 
-    if (!launchCode) {
-      setEntryError("No valid partner launch was provided. Please return to the partner and start again.");
-      setEntryStatus("error");
-      return;
-    }
-
-    async function exchangeLaunch() {
+    async function initializeSession() {
       try {
         const backendUrl = (
           import.meta.env.VITE_SECURED_BACKEND_URL ||
           "http://localhost:5004"
         ).replace(/\/+$/, "");
 
-        const response = await fetch(
-          `${backendUrl}/api/v1/browser/partner-exchange`,
-          {
-            method: "POST",
-            credentials: "include",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Client-ID": import.meta.env.VITE_BROWSER_CLIENT_ID,
+        const clientId = import.meta.env.VITE_BROWSER_CLIENT_ID;
+
+        let sessionCsrfToken = "";
+        let exchangeData = null;
+
+        if (launchCode) {
+          // FIRST VISIT: exchange the one-time partner launch code.
+          const response = await fetch(
+            `${backendUrl}/api/v1/browser/partner-exchange`,
+            {
+              method: "POST",
+              credentials: "include",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Client-ID": clientId,
+              },
+              body: JSON.stringify({ launchCode }),
             },
-            body: JSON.stringify({ launchCode }),
-          },
-        );
-
-        const data = await response.json().catch(() => ({}));
-
-        if (
-          !response.ok ||
-          data.status !== "success" ||
-          data.authenticated !== true ||
-          data.sessionType !== "GUEST" ||
-          !data.csrfToken
-        ) {
-          throw new Error(
-            data.message || data.error || "Partner launch validation failed.",
           );
+
+          exchangeData = await response.json().catch(() => ({}));
+
+          if (
+            !response.ok ||
+            exchangeData.status !== "success" ||
+            exchangeData.authenticated !== true ||
+            exchangeData.sessionType !== "GUEST" ||
+            !exchangeData.csrfToken
+          ) {
+            throw new Error(
+              exchangeData.message ||
+              exchangeData.error ||
+              "Partner launch validation failed.",
+            );
+          }
+
+          if (!exchangeData.partnerClientId) {
+            throw new Error("Partner identity was not returned.");
+          }
+
+          sessionCsrfToken = exchangeData.csrfToken;
+
+          // A successful new launch starts a new purchase journey.
+          setOptions({ ...emptyOptions });
+          setKyc({
+            name: "",
+            birthDate: "",
+            mobile: "",
+            gender: "",
+            fatherName: "",
+            motherName: "",
+            idType: "",
+            idNumber: "",
+            email: "",
+            address: "",
+          });
+          setNominee({
+            name: "",
+            relationship: emptyOptions.nomineeRelationship,
+            idType: "",
+            idNumber: "",
+          });
+          setFiles({
+            idFront: null,
+            idBack: null,
+            signature: null,
+            photo: null,
+            nomineeIdFront: null,
+            nomineeIdBack: null,
+            nomineePhoto: null,
+          });
+          setCurrentPage(1);
+          setPendingRestorePage(1);
+          setLead(null);
+          setAccepted(false);
+          setPolicyNumber("");
+          setInvoice(null);
+          setDocumentUrl("");
+
+        } else {
+          // RELOAD: recover the existing browser session.
+          // Never attempt to reuse the consumed launch code.
+          const response = await fetch(
+            `${backendUrl}/api/v1/browser/csrf/refresh`,
+            {
+              method: "POST",
+              credentials: "include",
+              headers: {
+                "X-Client-ID": clientId,
+              },
+            },
+          );
+
+          const data = await response.json().catch(() => ({}));
+
+          if (
+            !response.ok ||
+            data.status !== "success" ||
+            !data.csrfToken
+          ) {
+            throw new Error(
+              "Your session has expired. Please return to the partner and start again.",
+            );
+          }
+
+          sessionCsrfToken = data.csrfToken;
+          setPendingRestorePage(readSavedCurrentPage());
         }
 
-        // The backend has already validated and consumed the partner launch.
+        setCsrfToken(sessionCsrfToken);
 
-        // The backend has validated and consumed the partner launch.
-        const clientId = data.partnerClientId;
-
-        if (!clientId) {
-          throw new Error("Partner identity was not returned.");
-        }
-
-        const channel = clientId === "upay_wallet" ? "upay" : "direct";
-
-        setPartner(channel);
-        setPartnerClientId(clientId);
-        setCsrfToken(data.csrfToken);
-
-        if (channel !== "direct") {
-          setOptions((current) => ({
-            ...current,
-            paymentMethod: channel,
-          }));
-        }
-
-        // Retrieve the lead and customer information associated
-        // with this newly created browser session.
+        // Retrieve the current lead or pending partner journey.
         const leadResponse = await fetch(
           `${backendUrl}/api/v1/browser/lead/current`,
           {
             method: "GET",
             credentials: "include",
             headers: {
-              "X-Client-ID": import.meta.env.VITE_BROWSER_CLIENT_ID,
+              "X-Client-ID": clientId,
             },
           },
         );
@@ -228,43 +294,233 @@ function App() {
         const prefill = leadData.prefill || {};
         const customerKyc = prefill.kyc || {};
 
-        setKyc((current) => ({
-          ...current,
-          name: customerKyc.name || prefill.name || current.name,
-          birthDate: customerKyc.birthDate || prefill.birthDate || current.birthDate,
-          gender: customerKyc.gender || current.gender,
-          fatherName: customerKyc.fatherName || current.fatherName,
-          motherName: customerKyc.motherName || current.motherName,
-          mobile: leadData.lead?.mobile || prefill.mobile || current.mobile,
-          idType: customerKyc.idType || current.idType,
-          idNumber: customerKyc.idNumber || current.idNumber,
-          address: customerKyc.address || current.address,
-        }));
-
-        setLead(leadData.lead || null);
-
         const resolvedMobile =
           leadData.lead?.mobile || prefill.mobile || "";
 
         const resolvedBirthDate =
-          customerKyc.birthDate || prefill.birthDate || "";
+          customerKyc.birthDate ||
+          prefill.birthDate ||
+          "";
+
+        const resolvedPartnerClientId =
+          exchangeData?.partnerClientId ||
+          leadData.journey?.partnerClientId ||
+          "";
+
+        if (!resolvedPartnerClientId) {
+          throw new Error("Partner identity could not be recovered.");
+        }
+
+        const channel =
+          resolvedPartnerClientId === "upay_wallet"
+            ? "upay"
+            : "direct";
+
+        setPartner(channel);
+        setPartnerClientId(resolvedPartnerClientId);
+
+        // On reload, preserve the locally saved customer information.
+        // On a fresh launch, use the partner's supplied information.
+        const baseKyc = launchCode
+          ? {
+            name: "",
+            birthDate: "",
+            mobile: "",
+            gender: "",
+            fatherName: "",
+            motherName: "",
+            idType: "",
+            idNumber: "",
+            email: "",
+            address: "",
+          }
+          : kyc;
+
+        setKyc({
+          ...baseKyc,
+          ...prefill,
+          ...customerKyc,
+          mobile: resolvedMobile || baseKyc.mobile,
+          birthDate: resolvedBirthDate || baseKyc.birthDate,
+        });
+
+        setLead(leadData.lead || null);
+
+        const hasPartnerMobile =
+          /^01[3-9]\d{8}$/.test(resolvedMobile);
+
+        const hasValidBirthDate =
+          isValidBirthDate(resolvedBirthDate || baseKyc.birthDate);
+
+        setMobileProvidedByPartner(hasPartnerMobile);
 
         setRequiresMobile(
-          !resolvedMobile || !isValidBirthDate(resolvedBirthDate)
+          !hasPartnerMobile || !hasValidBirthDate,
         );
+
+        if (channel === "upay") {
+          setOptions((current) => ({
+            ...current,
+            paymentMethod: "upay",
+          }));
+        }
+
+        if (!launchCode && (!hasPartnerMobile || !hasValidBirthDate)) {
+          setPendingRestorePage(1);
+        }
 
         setEntryStatus("ready");
 
       } catch (error) {
         setEntryError(
-          error.message || "Unable to validate the partner launch. Please start again from the partner.",
+          error.message ||
+          "Unable to restore your session. Please return to the partner and start again.",
         );
         setEntryStatus("error");
       }
     }
 
-    exchangeLaunch();
+    initializeSession();
   }, []);
+  // useEffect(() => {
+  //   if (launchStarted.current) return;
+  //   launchStarted.current = true;
+
+  //   const params = new URLSearchParams(window.location.hash.slice(1));
+  //   const launchCode = params.get("launch");
+
+  //   // Remove the one-time code from the address bar immediately.
+  //   if (window.location.hash) {
+  //     window.history.replaceState(
+  //       window.history.state,
+  //       "",
+  //       window.location.pathname + window.location.search,
+  //     );
+  //   }
+
+  //   if (!launchCode) {
+  //     setEntryError("No valid partner launch was provided. Please return to the partner and start again.");
+  //     setEntryStatus("error");
+  //     return;
+  //   }
+
+  //   async function exchangeLaunch() {
+  //     try {
+  //       const backendUrl = (
+  //         import.meta.env.VITE_SECURED_BACKEND_URL ||
+  //         "http://localhost:5004"
+  //       ).replace(/\/+$/, "");
+
+  //       const response = await fetch(
+  //         `${backendUrl}/api/v1/browser/partner-exchange`,
+  //         {
+  //           method: "POST",
+  //           credentials: "include",
+  //           headers: {
+  //             "Content-Type": "application/json",
+  //             "X-Client-ID": import.meta.env.VITE_BROWSER_CLIENT_ID,
+  //           },
+  //           body: JSON.stringify({ launchCode }),
+  //         },
+  //       );
+
+  //       const data = await response.json().catch(() => ({}));
+
+  //       if (
+  //         !response.ok ||
+  //         data.status !== "success" ||
+  //         data.authenticated !== true ||
+  //         data.sessionType !== "GUEST" ||
+  //         !data.csrfToken
+  //       ) {
+  //         throw new Error(
+  //           data.message || data.error || "Partner launch validation failed.",
+  //         );
+  //       }
+
+  //       // The backend has already validated and consumed the partner launch.
+
+  //       // The backend has validated and consumed the partner launch.
+  //       const clientId = data.partnerClientId;
+
+  //       if (!clientId) {
+  //         throw new Error("Partner identity was not returned.");
+  //       }
+
+  //       const channel = clientId === "upay_wallet" ? "upay" : "direct";
+
+  //       setPartner(channel);
+  //       setPartnerClientId(clientId);
+  //       setCsrfToken(data.csrfToken);
+
+  //       if (channel !== "direct") {
+  //         setOptions((current) => ({
+  //           ...current,
+  //           paymentMethod: channel,
+  //         }));
+  //       }
+
+  //       // Retrieve the lead and customer information associated
+  //       // with this newly created browser session.
+  //       const leadResponse = await fetch(
+  //         `${backendUrl}/api/v1/browser/lead/current`,
+  //         {
+  //           method: "GET",
+  //           credentials: "include",
+  //           headers: {
+  //             "X-Client-ID": import.meta.env.VITE_BROWSER_CLIENT_ID,
+  //           },
+  //         },
+  //       );
+
+  //       const leadData = await leadResponse.json().catch(() => ({}));
+
+  //       if (!leadResponse.ok || leadData.status !== "success") {
+  //         throw new Error(
+  //           leadData.message ||
+  //           leadData.error ||
+  //           "Unable to retrieve customer journey information.",
+  //         );
+  //       }
+
+  //       const prefill = leadData.prefill || {};
+  //       const customerKyc = prefill.kyc || {};
+
+  //       setKyc((current) => ({
+  //         ...current,
+  //         ...prefill,
+  //         ...(prefill.kyc || {}),
+  //         mobile: leadData.lead?.mobile || prefill.mobile || current.mobile,
+  //       }));
+
+  //       setLead(leadData.lead || null);
+
+  //       const resolvedMobile =
+  //         leadData.lead?.mobile || prefill.mobile || "";
+
+  //       const resolvedBirthDate =
+  //         customerKyc.birthDate || prefill.birthDate || "";
+
+  //       const hasPartnerMobile = /^01[3-9]\d{8}$/.test(resolvedMobile);
+
+  //       setMobileProvidedByPartner(hasPartnerMobile);
+
+  //       setRequiresMobile(
+  //         !hasPartnerMobile || !isValidBirthDate(resolvedBirthDate)
+  //       );
+
+  //       setEntryStatus("ready");
+
+  //     } catch (error) {
+  //       setEntryError(
+  //         error.message || "Unable to validate the partner launch. Please start again from the partner.",
+  //       );
+  //       setEntryStatus("error");
+  //     }
+  //   }
+
+  //   exchangeLaunch();
+  // }, []);
 
   useEffect(() => {
     if (
@@ -280,6 +536,7 @@ function App() {
     if (age === null || age < 0 || age > 120) {
       setCatalogue([]);
       setCatalogueError("Unable to determine customer age.");
+      setCatalogueLoaded(true);
       return;
     }
 
@@ -287,6 +544,7 @@ function App() {
 
     async function loadCatalogue() {
       setCatalogueLoading(true);
+      setCatalogueLoaded(false);
       setCatalogueError("");
 
       try {
@@ -328,6 +586,7 @@ function App() {
       } finally {
         if (!controller.signal.aborted) {
           setCatalogueLoading(false);
+          setCatalogueLoaded(true);
         }
       }
     }
@@ -336,6 +595,46 @@ function App() {
 
     return () => controller.abort();
   }, [entryStatus, requiresMobile, kyc.birthDate]);
+
+  useEffect(() => {
+    if (
+      entryStatus !== "ready" ||
+      requiresMobile ||
+      !catalogueLoaded ||
+      pendingRestorePage <= 1
+    ) {
+      return;
+    }
+
+    const hasSelectedProduct = catalogue.some(
+      (item) =>
+        String(item.productId) === String(options.productId),
+    );
+
+    let targetPage = pendingRestorePage;
+
+    // A later page cannot be restored without its selected product.
+    if (targetPage >= 2 && !hasSelectedProduct) {
+      targetPage = 1;
+    }
+
+    // Review and payment also depend on the local product/variant data.
+    if (targetPage >= 5 && (!product || !variant)) {
+      targetPage = 4;
+    }
+
+    setCurrentPage(targetPage);
+    setPendingRestorePage(1);
+  }, [
+    entryStatus,
+    requiresMobile,
+    catalogueLoaded,
+    pendingRestorePage,
+    catalogue,
+    options.productId,
+    product,
+    variant,
+  ]);
 
 
   function updateOption(field, value) {
@@ -360,7 +659,7 @@ function App() {
 
   function selectProduct(productId, term, faceValue) {
     const selected = catalogue.find(
-      (item) => item.productId === productId,
+      (item) => String(item.productId) === String(productId)
     );
 
     if (!selected) return;
@@ -611,10 +910,15 @@ function App() {
             <>
               <div className="page-title">
                 <span>Customer information</span>
-                <h1>Enter your mobile number</h1>
+                <h1>
+                  {mobileProvidedByPartner
+                    ? "Confirm your date of birth"
+                    : "Enter your mobile number"}
+                </h1>
                 <p>
-                  Please provide your Bangladesh mobile number
-                  to start your secure purchase journey.
+                  {mobileProvidedByPartner
+                    ? "Your mobile number was provided by the partner. Please enter your date of birth to continue."
+                    : "Please provide your Bangladesh mobile number and date of birth to start your secure purchase journey."}
                 </p>
               </div>
 
@@ -626,6 +930,7 @@ function App() {
                   <input
                     type="tel"
                     value={kyc.mobile}
+                    className={mobileProvidedByPartner ? "input-disabled" : ""}
                     onChange={(event) => {
                       setKyc((current) => ({
                         ...current,
@@ -639,7 +944,7 @@ function App() {
                     inputMode="tel"
                     autoComplete="tel"
                     maxLength={11}
-                    disabled={mobileSubmitting}
+                    disabled={mobileSubmitting || mobileProvidedByPartner}
                   />
                   {mobileError && (
                     <small className="field-error" role="alert">
@@ -692,7 +997,7 @@ function App() {
                   selectedProductId={options.productId}
                   selectedFaceValue={options.faceValue}
                   onSelect={selectProduct}
-                  onBack={() => { }}
+                  onBack={() => setRequiresMobile(true)}
                   onContinue={() => goToPage(2)}
                 />
               )}

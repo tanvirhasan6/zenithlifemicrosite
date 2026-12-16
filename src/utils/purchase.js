@@ -43,27 +43,6 @@ export function validateIdNumber(type, value) {
   return /^[A-Za-z0-9-]{5,25}$/.test(clean);
 }
 
-// export function getBirthDateBounds(today = new Date()) {
-//   const minDate = new Date(
-//     today.getFullYear() - 55,
-//     today.getMonth(),
-//     today.getDate(),
-//   );
-//   const maxDate = new Date(
-//     today.getFullYear() - 18,
-//     today.getMonth(),
-//     today.getDate(),
-//   );
-//   return { minDate, maxDate };
-// }
-
-// export function isBirthDateAllowed(value) {
-//   if (!value) return false;
-//   const date = new Date(`${value}T00:00:00`);
-//   const { minDate, maxDate } = getBirthDateBounds();
-//   return date >= minDate && date <= maxDate;
-// }
-
 export function formatTaka(amount) {
   return `Tk ${new Intl.NumberFormat("en-BD").format(amount)}`;
 }
@@ -142,20 +121,43 @@ export function readSavedNominee() {
   return readDraft()?.nominee || null;
 }
 
+export function readSavedCurrentPage() {
+  const savedPage = Number(readDraft()?.currentPage);
+
+  if (!Number.isInteger(savedPage)) return 1;
+
+  // Page 7 is a completed demo transaction and cannot be
+  // reconstructed after a browser reload.
+  return Math.min(6, Math.max(1, savedPage));
+}
+
 export function saveOptions(options, customerData = {}) {
   try {
-    const hasCustomerData =
-      Object.values(customerData.kyc || {}).some(Boolean) ||
-      Object.values(customerData.nominee || {}).some(
-        Boolean,
-      );
-    if (
-      options.productId || hasCustomerData
-    ) {
+    const hasKycData = Object.values(customerData.kyc || {}).some(
+      (value) =>
+        typeof value === "string"
+          ? value.trim() !== ""
+          : Boolean(value),
+    );
+
+    const nominee = customerData.nominee || {};
+
+    const hasNomineeData = Boolean(
+      nominee.name?.trim() ||
+      nominee.idType ||
+      nominee.idNumber,
+    );
+
+    const hasCustomerData = hasKycData || hasNomineeData;
+
+    if (options.productId || hasCustomerData) {
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
-          draft: { options, ...customerData },
+          draft: {
+            options,
+            ...customerData,
+          },
           expiresAt: Date.now() + DRAFT_TTL_MS,
         }),
       );

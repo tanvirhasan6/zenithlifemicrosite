@@ -383,7 +383,7 @@ button{-webkit-tap-highlight-color:transparent;cursor:pointer;}
   padding-top: 18px;
 }
 
-/* Plan configuration summary */
+/* Planning summary */
 
 .plan-summary {
   display: grid;
@@ -685,4 +685,223 @@ button{-webkit-tap-highlight-color:transparent;cursor:pointer;}
   border-color: #e5dfd2 !important;
   color: #65746a !important;
   cursor: not-allowed;
+}
+
+/* Configure page: consistent corporate green/white theme */
+.plan-summary {
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.plan-summary .product-premium {
+  min-height: 72px;
+  gap: 5px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--green-light);
+}
+
+.plan-summary .product-premium span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.plan-summary .product-premium strong {
+  color: var(--green-dark);
+  font-size: 17px;
+}
+
+/* Reduce vertical gaps between configure sections */
+.frequency-section,
+.benefits-section {
+  margin: 16px 0;
+}
+
+.frequency-section h2,
+.benefits-section .page-title h2 {
+  margin-bottom: 9px;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.frequency-options {
+  gap: 8px;
+}
+
+.frequency-button {
+  min-height: 37px;
+  padding: 8px 13px;
+  border: 1px solid var(--line) !important;
+  border-radius: 6px;
+  background: #fff !important;
+  color: var(--green) !important;
+  font-size: 12px;
+}
+
+.frequency-button.selected {
+  border-color: var(--green) !important;
+  background: var(--green) !important;
+  color: #fff !important;
+  box-shadow: none;
+}
+
+.frequency-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 7px rgba(19, 54, 43, 0.10);
+}
+
+.benefits-section .page-title {
+  margin-bottom: 10px;
+}
+
+.benefits-section .page-title > span {
+  color: var(--muted);
+}
+
+.benefits-section .page-title p {
+  color: var(--muted);
+}
+
+.benefit-rows {
+  gap: 7px;
+}
+
+.benefit-row {
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fff;
+}
+
+.benefit-row:hover {
+  border-color: #a8c5ad;
+  background: #f8fbf7;
+}
+
+.benefit-row.selected {
+  border-color: #b8d0bb;
+  background: var(--green-light);
+}
+
+.benefit-row input[type="checkbox"] {
+  accent-color: var(--green);
+}
+
+.benefit-row-name {
+  gap: 2px;
+}
+
+.benefit-row-name strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.benefit-row-name small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.benefit-row-premium {
+  gap: 2px;
+}
+
+.benefit-row-premium strong {
+  color: var(--green-dark);
+  font-size: 13px;
+}
+
+.benefit-row-premium small {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.benefit-row > svg {
+  color: var(--green);
+}
+
+.premium-summary {
+  gap: 9px;
+  padding: 15px;
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.premium-summary h2 {
+  margin-bottom: 4px;
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.premium-summary .product-premium {
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--green-light);
+}
+
+.premium-summary .product-premium span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.premium-summary .product-premium strong {
+  color: var(--green-dark);
+  font-size: 17px;
+}
+
+.premium-summary .product-description {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Compact mobile spacing */
+@media (max-width: 650px) {
+  .plan-summary {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .plan-summary .product-premium {
+    min-height: 66px;
+    padding: 9px;
+  }
+
+  .frequency-options {
+    gap: 7px;
+  }
+
+  .frequency-button {
+    min-height: 36px;
+    padding: 8px 6px;
+    font-size: 11px;
+  }
+
+  .benefit-row {
+    gap: 7px;
+    padding: 9px;
+  }
+
+  .benefit-row-name strong {
+    font-size: 11px;
+  }
+
+  .benefit-row-premium strong {
+    font-size: 12px;
+  }
+
+  .premium-summary {
+    padding: 12px;
+    margin-top: 13px;
+  }
 }
