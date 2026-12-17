@@ -126,9 +126,17 @@ export function readSavedCurrentPage() {
 
   if (!Number.isInteger(savedPage)) return 1;
 
-  // Page 7 is a completed demo transaction and cannot be
+  // Page 8 is a completed demo transaction and cannot be
   // reconstructed after a browser reload.
-  return Math.min(6, Math.max(1, savedPage));
+  return Math.min(7, Math.max(1, savedPage));
+}
+
+export function clearSavedPurchaseDraft() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // The new journey can continue if browser storage is unavailable.
+  }
 }
 
 export function saveOptions(options, customerData = {}) {

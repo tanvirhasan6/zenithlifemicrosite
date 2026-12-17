@@ -14,6 +14,7 @@ export function PaymentPage({
   partner,
   kyc,
   invoice,
+  proposalNumber = "",
   paymentMethod,
   onPaymentMethod,
   onBack,
@@ -91,6 +92,12 @@ export function PaymentPage({
           <span>Plan</span>
           <strong>{product.name}</strong>
         </div>
+        {proposalNumber && (
+          <div className="review-line">
+            <span>Proposal number</span>
+            <strong>{proposalNumber}</strong>
+          </div>
+        )}
         <div className="review-line">
           <span>Applicant</span>
           <strong>{kyc.name}</strong>

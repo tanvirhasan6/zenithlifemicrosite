@@ -5,6 +5,7 @@ export const pageNames = [
   "KYC",
   "Nominee",
   "Review",
+  "Consent",
   "Payment",
   "Done",
 ];

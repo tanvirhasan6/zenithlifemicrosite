@@ -17,11 +17,13 @@ export function KycPage({
   onContinue,
   valid,
   productId,
+  occupations = [],
+  occupationLoading = false,
+  occupationError = "",
 }) {
   const [attempted, setAttempted] = useState(false);
-  const mobileIsValid = /^01[3-9]\d{8}$/.test(
-    kyc.mobile.replace(/\D/g, ""),
-  );
+  const normalizedMobile = String(kyc.mobile ?? "").replace(/\D/g, "");
+  const mobileIsValid = /^01[3-9]\d{8}$/.test(normalizedMobile);
   const mobileIsLocked = mobileIsValid;
   const emailIsValid =
     !kyc.email ||
@@ -130,6 +132,60 @@ export function KycPage({
             </span>
           )}
         </label>
+        <label className={`form-field ${attempted && !kyc.occupationCode ? "field-invalid" : ""}`}>
+          <span className="field-label">
+            Occupation <b className="required-star">*</b>
+          </span>
+          <span className="select-wrap">
+            <select
+              value={kyc.occupationCode || ""}
+              onChange={(event) => onChange("occupationCode", event.target.value)}
+              disabled={occupationLoading}
+            >
+              <option value="">{occupationLoading ? "Loading occupations..." : "Select occupation"}</option>
+              {occupations.map((occupation) => (
+                <option key={occupation.code} value={occupation.code}>
+                  {occupation.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={15} />
+          </span>
+          {occupationError && (
+            <small className="field-error">{occupationError}</small>
+          )}
+        </label>
+        <label className={`form-field ${attempted && !kyc.maritalStatus ? "field-invalid" : ""}`}>
+          <span className="field-label">
+            Marital status <b className="required-star">*</b>
+          </span>
+          <span className="select-wrap">
+            <select
+              value={String(kyc.maritalStatus ?? "")}
+              onChange={(event) => onChange("maritalStatus", event.target.value)}
+            >
+              <option value="">Select marital status</option>
+              <option value="1">Single</option>
+              <option value="2">Married</option>
+              <option value="3">Widowed</option>
+              <option value="4">Divorced</option>
+            </select>
+            <ChevronDown size={15} />
+          </span>
+        </label>
+        {String(kyc.maritalStatus) === "2" && (
+          <label className={`form-field ${(attempted || Boolean(kyc.spouseName)) && !kyc.spouseName?.trim() ? "field-invalid" : ""}`}>
+            <span className="field-label">
+              Spouse name <b className="required-star">*</b>
+            </span>
+            <input
+              value={kyc.spouseName || ""}
+              onChange={(event) => onChange("spouseName", event.target.value)}
+              placeholder="Spouse’s full name"
+              autoComplete="off"
+            />
+          </label>
+        )}
         <label
           className={`form-field ${(attempted || Boolean(kyc.fatherName)) && !kyc.fatherName.trim() ? "field-invalid" : ""}`}
         >
@@ -167,7 +223,7 @@ export function KycPage({
             Mobile number <b className="required-star">*</b>
           </span>
           <input
-            value={kyc.mobile}
+            value={normalizedMobile}
             readOnly={mobileIsLocked}
             className={mobileIsLocked ? "readonly-field" : ""}
             onChange={(event) =>

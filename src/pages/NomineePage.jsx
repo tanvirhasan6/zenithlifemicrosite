@@ -16,6 +16,8 @@ export function NomineePage({
   onBack,
   onContinue,
   valid,
+  spouseName = "",
+  maritalStatus = "",
 }) {
   const [attempted, setAttempted] = useState(false);
   const otherFilesFor = (key) =>
@@ -73,7 +75,8 @@ export function NomineePage({
             <b className="required-star">*</b>
           </span>
           <input
-            value={nominee.name}
+            value={nominee.relationship === "Spouse" ? spouseName : nominee.name}
+            readOnly={nominee.relationship === "Spouse"}
             onChange={(event) =>
               onChange("name", event.target.value)
             }
@@ -98,6 +101,7 @@ export function NomineePage({
                 <option
                   key={relationship}
                   value={relationship}
+                  disabled={relationship === "Spouse" && String(maritalStatus) !== "2"}
                 >
                   {relationship}
                 </option>
