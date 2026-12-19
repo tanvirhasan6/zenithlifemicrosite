@@ -1,3 +1,5 @@
+import { useLocale } from "../i18n/LocaleProvider";
+import { declarationsBn } from "../i18n/declarationsBn";
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
 import { PageTitle } from "../components/FlowChrome";
@@ -18,6 +20,7 @@ const declarations = [
 ];
 
 export function ConsentPage({ onBack, onContinue }) {
+  const { t, lang } = useLocale();
   const [accepted, setAccepted] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -43,29 +46,29 @@ export function ConsentPage({ onBack, onContinue }) {
   return (
     <>
       <PageTitle
-        eyebrow="Declarations"
-        title="Your declarations and consent"
-        description="Read these declarations carefully before confirming your application."
+        eyebrow={t("Declarations")}
+        title={t("Your declarations and consent")}
+        description={t("Read these declarations carefully before confirming your application.")}
       />
       <div className="declaration-list">
-        {declarations.map((declaration) => (
+        {declarations.map((declaration, index) => (
           <section className="declaration-item" key={declaration.title}>
-            <h2>{declaration.title}</h2>
-            <p>{declaration.text}</p>
+            <h2>{lang === "bn" ? declarationsBn[index].title : declaration.title}</h2>
+            <p>{lang === "bn" ? declarationsBn[index].text : declaration.text}</p>
           </section>
         ))}
       </div>
       <label className={`consent-check ${attempted && !accepted ? "field-invalid" : ""}`}>
         <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} disabled={saving} />
-        <span>I have read and agree to all three declarations above. <b className="required-star">*</b></span>
+        <span>{t("I have read and agree to all three declarations above. ")}<b className="required-star">*</b></span>
       </label>
-      {attempted && !accepted && <p className="field-error" role="alert">Accept the declarations to continue.</p>}
-      {error && <p className="field-error" role="alert">{error}</p>}
-      {saving && <p className="proposal-saving" role="status"><LoaderCircle size={16} className="proposal-spinner" /> Verifying data and saving your proposal…</p>}
+      {attempted && !accepted && <p className="field-error" role="alert">{t("Accept the declarations to continue.")}</p>}
+      {error && <p className="field-error" role="alert">{t(error)}</p>}
+      {saving && <p className="proposal-saving" role="status"><LoaderCircle size={16} className="proposal-spinner" />{t(" Verifying data and saving your proposal…")}</p>}
       <div className="page-actions">
-        <button className="button button-back" onClick={onBack} disabled={saving}><ArrowLeft size={15} /> Back</button>
+        <button className="button button-back" onClick={onBack} disabled={saving}><ArrowLeft size={15} />{t(" Back")}</button>
         <button className="button button-next" onClick={acceptAndContinue} disabled={saving}>
-          {saving ? "Verifying data…" : "Accept and continue"}
+          {t(saving ? "Verifying data…" : "Accept and continue")}
           {!saving && <ArrowRight size={15} />}
         </button>
       </div>

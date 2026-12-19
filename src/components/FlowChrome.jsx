@@ -1,11 +1,13 @@
+import { useLocale } from "../i18n/LocaleProvider";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { pageNames } from "../data/catalog";
 
 export function Stepper({ currentPage }) {
+  const { t, n } = useLocale();
   return (
     <div
       className="page-stepper"
-      aria-label={`Purchase progress, step ${currentPage} of ${pageNames.length}`}
+      aria-label={`${t("Purchase progress, step")} ${n(currentPage)} ${t("of")} ${n(pageNames.length)}`}
     >
       {pageNames.map((name, index) => {
         const page = index + 1;
@@ -16,12 +18,12 @@ export function Stepper({ currentPage }) {
           <div
             className={`page-step ${active ? "active" : ""} ${complete ? "complete" : ""}`}
             key={name}
-            title={name}
+            title={t(name)}
           >
             <span className="page-step-dot">
-              {complete ? <Check size={12} /> : page}
+              {complete ? <Check size={12} /> : n(page)}
             </span>
-            <span className="page-step-name">{name}</span>
+            <span className="page-step-name">{t(name)}</span>
             {page < pageNames.length && <i />}
           </div>
         );
@@ -46,20 +48,20 @@ export function PageActions({
   continueLabel = "Continue",
   disabled = false,
 }) {
+  const { t } = useLocale();
   return (
     <div className="page-actions">
       <button
         className="button button-back"
         onClick={onBack}
       >
-        <ArrowLeft size={15} /> Back
-      </button>
+        <ArrowLeft size={15} />{t(" Back")}</button>
       <button
         className="button button-next"
         disabled={disabled}
         onClick={onContinue}
       >
-        {continueLabel} <ArrowRight size={15} />
+        {t(continueLabel)} <ArrowRight size={15} />
       </button>
     </div>
   );

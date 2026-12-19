@@ -1,3 +1,4 @@
+import { useLocale } from "../i18n/LocaleProvider";
 
 import { Check, Shield } from "lucide-react";
 import { PageTitle, PageActions } from "../components/FlowChrome";
@@ -13,22 +14,23 @@ export function TypePage({
   onBack,
   onContinue,
 }) {
+  const { t, n, name } = useLocale();
   return (
     <>
       <PageTitle
-        eyebrow="Available products"
-        title="Choose your insurance plan"
-        description="Select your preferred Coverage to configure your plan."
+        eyebrow={t("Available products")}
+        title={t("Choose your insurance plan")}
+        description={t("Select your preferred Coverage to configure your plan.")}
       />
 
-      {loading && <p>Loading available insurance products...</p>}
+      {loading && <p>{t("Loading available insurance products...")}</p>}
 
       {error && (
-        <p className="field-error" role="alert">{error}</p>
+        <p className="field-error" role="alert">{t(error)}</p>
       )}
 
       {!loading && !error && products.length === 0 && (
-        <p>No insurance products are currently available for your age.</p>
+        <p>{t("No insurance products are currently available for your age.")}</p>
       )}
 
       <div className="product-list catalogue-product-list">
@@ -47,17 +49,14 @@ export function TypePage({
                   <Shield size={21} />
                 </span>
                 <div>
-                  <span className="product-kind">Insurance product</span>
-                  <h2>{product.name}</h2>
-                  {product.nameBn && <p>{product.nameBn}</p>}
+                  <span className="product-kind">{t("Insurance product")}</span>
+                  <h2>{name(product.name, product.nameBn)}</h2>
                 </div>
               </div>
 
-              <p className="product-description">
-                Eligible age: {product.eligibility.minAge}–{product.eligibility.maxAge} years
-              </p>
+              <p className="product-description">{t("Eligible age: ")}{n(product.eligibility.minAge)}–{n(product.eligibility.maxAge)}{t(" years")}</p>
 
-              <p className="field-label">Choose Coverage</p>
+              <p className="field-label">{t("Choose Coverage")}</p>
 
               <div className="sum-assured-options">
                 {faceValues.map((item) => {
@@ -80,7 +79,7 @@ export function TypePage({
                       }
                     >
                       {active && <Check size={15} />}
-                      {formatTaka(item.faceValue)}
+                      {n(formatTaka(item.faceValue))}
                     </button>
                   );
                 })}
@@ -93,7 +92,7 @@ export function TypePage({
       <PageActions
         onBack={onBack}
         onContinue={onContinue}
-        continueLabel="Configure plan"
+        continueLabel={t("Configure plan")}
         disabled={
           !selectedProductId ||
           selectedFaceValue === null ||

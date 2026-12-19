@@ -1018,6 +1018,14 @@ body{background:#f2f7f1;color:var(--ink);}
 .declaration-item .consent-check{padding-top:10px;margin-top:10px;border-top:1px solid #e8efe9;font-size:12px;}
 .proposal-saving{display:flex;align-items:center;gap:8px;padding:10px 12px;margin:12px 0;border:1px solid #cde1d1;border-radius:8px;background:#eff7f0;color:var(--green-dark);font-size:13px;font-weight:700;}
 .proposal-spinner{flex:0 0 auto;animation:proposal-spin .9s linear infinite;}
+.receipt-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;}
+.receipt-heading h1{margin:5px 0 12px;}
+.receipt-language{display:flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:8px;background:#f0f6f1;}
+.receipt-language button{border:0;border-radius:5px;padding:6px 9px;background:transparent;color:var(--green-dark);font-size:12px;cursor:pointer;}
+.receipt-language button[aria-pressed="true"]{background:#0A702D;color:#fff;font-weight:700;}
+.receipt-page .policy-card h2{margin:0 0 8px;color:var(--green-dark);font-size:15px;}
+.receipt-restart{margin-top:10px;}
+.app-language{width:max-content;margin:0 0 14px auto;}
 @keyframes proposal-spin{to{transform:rotate(360deg);}}
 @media (max-width:650px){
 .form-field input,.select-wrap select{font-size:14px;}

@@ -1,3 +1,4 @@
+import { useLocale } from "../i18n/LocaleProvider";
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,6 +21,7 @@ export function PaymentPage({
   onBack,
   onPay,
 }) {
+  const { t, n, name, lang } = useLocale();
   const currentParty = paymentMethods.find(
     (method) => method.id === partner,
   );
@@ -36,9 +38,9 @@ export function PaymentPage({
     <>
       {partner === "direct" && (
         <PageTitle
-          eyebrow="Payment"
-          title="Choose how to pay"
-          description="Select a payment option to continue to secure checkout."
+          eyebrow={t("Payment")}
+          title={t("Choose how to pay")}
+          description={t("Select a payment option to continue to secure checkout.")}
         />
       )}
       {partner !== "direct" && (
@@ -48,7 +50,7 @@ export function PaymentPage({
           </span>
           <span>
             <strong>{partyName}</strong>
-            <small>Selected payment channel</small>
+            <small>{t("Selected payment channel")}</small>
           </span>
           <Check size={20} />
         </div>
@@ -65,8 +67,8 @@ export function PaymentPage({
                 {paymentMethod === method.id && <i />}
               </span>
               <span>
-                <strong>{method.name}</strong>
-                <small>{method.note}</small>
+                <strong>{t(method.name)}</strong>
+                <small>{t(method.note)}</small>
               </span>
             </button>
           ))}
@@ -75,35 +77,35 @@ export function PaymentPage({
       <div className="invoice-card">
         <div className="invoice-header">
           <span>
-            <strong>Payment invoice</strong>
-            <small>{invoice?.number}</small>
+            <strong>{t("Payment invoice")}</strong>
+            <small>{invoice?.number && n(invoice.number)}</small>
           </span>
-          <b>{invoice?.status || "Pending payment"}</b>
+          <b>{t(invoice?.status || "Pending payment")}</b>
         </div>
         <div className="review-line">
-          <span>Issued</span>
+          <span>{t("Issued")}</span>
           <strong>
             {invoice?.createdAt
-              ? new Date(invoice.createdAt).toLocaleString()
-              : "Just now"}
+              ? new Date(invoice.createdAt).toLocaleString(lang === "bn" ? "bn-BD" : "en-BD")
+              : t("Just now")}
           </strong>
         </div>
         <div className="review-line">
-          <span>Plan</span>
-          <strong>{product.name}</strong>
+          <span>{t("Plan")}</span>
+          <strong>{name(product.name, product.nameBn)}</strong>
         </div>
         {proposalNumber && (
           <div className="review-line">
-            <span>Proposal number</span>
-            <strong>{proposalNumber}</strong>
+            <span>{t("Proposal number")}</span>
+            <strong>{n(proposalNumber)}</strong>
           </div>
         )}
         <div className="review-line">
-          <span>Applicant</span>
+          <span>{t("Applicant")}</span>
           <strong>{kyc.name}</strong>
         </div>
         <div className="review-line">
-          <span>Payment channel</span>
+          <span>{t("Payment channel")}</span>
           <strong>
             {partner === "direct"
               ? paymentMethods.find(
@@ -113,47 +115,43 @@ export function PaymentPage({
           </strong>
         </div>
         <div className="review-line">
-          <span>Contribution</span>
+          <span>{t("Contribution")}</span>
           <strong>
-            {formatTaka(variant.premium)} ·{" "}
-            {variant.frequency}
+            {n(formatTaka(variant.premium))} ·{" "}
+            {t(variant.frequency)}
           </strong>
         </div>
         {variant.benefits.map((benefit) => (
           <div className="review-line" key={benefit.label}>
-            <span>{benefit.label}</span>
-            <strong>{benefit.value}</strong>
+            <span>{name(benefit.label, benefit.labelBn)}</span>
+            <strong>{n(benefit.value)}</strong>
           </div>
         ))}
         <div className="invoice-total">
-          <span>Amount due</span>
+          <span>{t("Amount due")}</span>
           <strong>
-            {formatTaka(variant.premium)} ·{" "}
-            {variant.frequency}
+            {n(formatTaka(variant.premium))} ·{" "}
+            {t(variant.frequency)}
           </strong>
         </div>
       </div>
       <div className="info-note">
         <ShieldCheck size={15} />
-        <span>
-          Demo only. No PIN, OTP, payment credential, or
-          real money is used.
-        </span>
+        <span>{t("Demo only. No PIN, OTP, payment credential, or real money is used.")}</span>
       </div>
       <div className="page-actions">
         <button
           className="button button-back"
           onClick={onBack}
         >
-          <ArrowLeft size={15} /> Back to review
-        </button>
+          <ArrowLeft size={15} />{t(" Back to review")}</button>
         <button
           className="button button-next"
           onClick={onPay}
         >
           {partner === "direct"
-            ? `Pay ${formatTaka(variant.premium)} · demo`
-            : `Pay with ${partyName} · demo`}{" "}
+            ? `${t("Pay")} ${n(formatTaka(variant.premium))} · ${t("demo")}`
+            : `${t("Pay with")} ${partyName} · ${t("demo")}`}{" "}
           <ArrowRight size={15} />
         </button>
       </div>

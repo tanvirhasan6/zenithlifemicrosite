@@ -1,3 +1,4 @@
+import { useLocale } from "../i18n/LocaleProvider";
 
 import { useEffect, useRef, useState } from "react";
 import {
@@ -13,6 +14,8 @@ export function CalendarInput({
   minDate,
   maxDate = new Date(),
 }) {
+  const { t, lang, n } = useLocale();
+  const dateLocale = lang === "bn" ? "bn-BD" : "en-BD";
   const today = new Date();
   const initialDate = value
     ? new Date(`${value}T12:00:00`)
@@ -51,7 +54,7 @@ export function CalendarInput({
   const monthOptions = Array.from(
     { length: 12 },
     (_, index) =>
-      new Date(2000, index, 1).toLocaleDateString("en", {
+      new Date(2000, index, 1).toLocaleDateString(dateLocale, {
         month: "long",
       }),
   );
@@ -105,8 +108,8 @@ export function CalendarInput({
         <CalendarDays size={17} />
         <span>
           {value
-            ? new Date(`${value}T12:00:00`).toLocaleDateString()
-            : "Select your date of birth"}
+            ? new Date(`${value}T12:00:00`).toLocaleDateString(dateLocale)
+            : t("Select your date of birth")}
         </span>
         <ChevronDown size={15} />
       </button>
@@ -116,7 +119,7 @@ export function CalendarInput({
           <div className="calendar-heading">
             <span className="calendar-selects">
               <select
-                aria-label="Select month"
+                aria-label={t("Select month")}
                 value={month.getMonth()}
                 onChange={(event) =>
                   setMonth(
@@ -136,7 +139,7 @@ export function CalendarInput({
               </select>
 
               <select
-                aria-label="Select year"
+                aria-label={t("Select year")}
                 value={month.getFullYear()}
                 onChange={(event) =>
                   setMonth(
@@ -150,7 +153,7 @@ export function CalendarInput({
               >
                 {yearOptions.map((year) => (
                   <option key={year} value={year}>
-                    {year}
+                    {n(year)}
                   </option>
                 ))}
               </select>
@@ -158,7 +161,7 @@ export function CalendarInput({
 
             <button
               type="button"
-              aria-label="Next month"
+              aria-label={t("Next month")}
               disabled={
                 month.getFullYear() === maxDate.getFullYear() &&
                 month.getMonth() === maxDate.getMonth()
@@ -178,7 +181,7 @@ export function CalendarInput({
           </div>
 
           <div className="calendar-grid calendar-weekdays">
-            {"SMTWTFS".split("").map((day, index) => (
+            {Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(dateLocale, { weekday: "narrow" }).format(new Date(2000, 0, 2 + index))).map((day, index) => (
               <span key={`${day}-${index}`}>{day}</span>
             ))}
           </div>
@@ -211,7 +214,7 @@ export function CalendarInput({
                   key={index}
                   onClick={() => day && chooseDay(day)}
                 >
-                  {day || ""}
+                  {day ? n(day) : ""}
                 </button>
               );
             })}
@@ -220,7 +223,7 @@ export function CalendarInput({
       )}
 
       {error && (
-        <small className="field-error">{error}</small>
+        <small className="field-error">{t(error)}</small>
       )}
     </div>
   );

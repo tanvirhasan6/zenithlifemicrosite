@@ -1,3 +1,4 @@
+import { useLocale } from "../i18n/LocaleProvider";
 import { useState } from "react";
 import { FileUp } from "lucide-react";
 import { prepareImage } from "../utils/imageUpload";
@@ -18,6 +19,7 @@ export function FileUpload({
   otherFiles = [],
   invalid = false,
 }) {
+  const { t, n } = useLocale();
   const [error, setError] = useState("");
   const [processing, setProcessing] = useState(false);
 
@@ -85,10 +87,10 @@ export function FileUpload({
         <FileUp size={17} />
         <span>
           {processing
-            ? "Resizing image…"
+            ? t("Resizing image…")
             : file
-              ? `${file.name} · ${Math.ceil(file.size / 1024)} KB`
-              : "Choose an image · saved at 500 KB max"}
+              ? `${file.name} · ${n(Math.ceil(file.size / 1024))} KB`
+              : t("Choose an image · saved at 500 KB max")}
         </span>
         <input
           type="file"
@@ -99,12 +101,10 @@ export function FileUpload({
         />
       </span>
       {error && (
-        <small className="field-error">{error}</small>
+        <small className="field-error">{t(error)}</small>
       )}
       {invalid && !error && (
-        <small className="field-error">
-          This image is required.
-        </small>
+        <small className="field-error">{t("This image is required.")}</small>
       )}
     </label>
   );

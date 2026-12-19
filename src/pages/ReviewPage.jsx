@@ -1,3 +1,4 @@
+import { useLocale } from "../i18n/LocaleProvider";
 import { ShieldCheck } from "lucide-react";
 import {
   PageActions,
@@ -14,61 +15,59 @@ export function ReviewPage({
   onEditProduct,
   onContinue,
 }) {
+  const { t, n, name } = useLocale();
   return (
     <>
       <PageTitle
-        eyebrow="Review"
-        title="Review your application"
-        description="Check the product and customer details before moving to payment."
+        eyebrow={t("Review")}
+        title={t("Review your application")}
+        description={t("Check the product and customer details before moving to payment.")}
       />
       <div className="review-card">
         <div className="review-header">
           <span>
-            <ShieldCheck size={16} /> Product selected
-          </span>
+            <ShieldCheck size={16} />{t(" Product selected")}</span>
           <button
             className="text-button"
             onClick={onEditProduct}
-          >
-            Change product
-          </button>
+          >{t("Change product")}</button>
         </div>
         <div className="review-line">
-          <span>Plan</span>
-          <strong>{product.name}</strong>
+          <span>{t("Plan")}</span>
+          <strong>{name(product.name, product.nameBn)}</strong>
         </div>
         <div className="review-line">
-          <span>Premium</span>
+          <span>{t("Premium")}</span>
           <strong>
-            {formatTaka(variant.premium)} ·{" "}
-            {variant.frequency}
+            {n(formatTaka(variant.premium))} ·{" "}
+            {t(variant.frequency)}
           </strong>
         </div>
         {variant.benefits.map((benefit) => (
           <div className="review-line" key={benefit.label}>
-            <span>{benefit.label}</span>
-            <strong>{benefit.value}</strong>
+            <span>{name(benefit.label, benefit.labelBn)}</span>
+            <strong>{n(benefit.value)}</strong>
           </div>
         ))}
         <div className="review-line">
-          <span>Applicant</span>
+          <span>{t("Applicant")}</span>
           <strong>{kyc.name}</strong>
         </div>
         <div className="review-line">
-          <span>Mobile</span>
-          <strong>{kyc.mobile}</strong>
+          <span>{t("Mobile")}</span>
+          <strong>{n(kyc.mobile)}</strong>
         </div>
         <div className="review-line">
-          <span>Nominee</span>
+          <span>{t("Nominee")}</span>
           <strong>
-            {nominee.name} ({nominee.share ?? 100}%) · {nominee.relationship}
+            {nominee.name} ({n(nominee.share ?? 100)}%) · {t(nominee.relationship)}
           </strong>
         </div>
       </div>
       <PageActions
         onBack={onBack}
         onContinue={onContinue}
-        continueLabel="Review declarations"
+        continueLabel={t("Review declarations")}
       />
     </>
   );

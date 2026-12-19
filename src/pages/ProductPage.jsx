@@ -1,3 +1,4 @@
+import { useLocale } from "../i18n/LocaleProvider";
 
 import { Check } from "lucide-react";
 import { PageTitle, PageActions } from "../components/FlowChrome";
@@ -19,6 +20,7 @@ export function ProductPage({
   onBack,
   onContinue,
 }) {
+  const { t, n, name } = useLocale();
   const terms = product?.terms || [];
 
   const selectedTerm = terms.find(
@@ -70,9 +72,7 @@ export function ProductPage({
 
   if (!product || !selectedTerm || !selectedFaceValue || !selectedMode) {
     return (
-      <p role="alert">
-        Please select a valid product and Coverage first.
-      </p>
+      <p role="alert">{t("Please select a valid product and Coverage first.")}</p>
     );
   }
 
@@ -114,18 +114,18 @@ export function ProductPage({
   return (
     <>
       <PageTitle
-        eyebrow="Planning"
-        title={product.name}
-        description="Review your policy details, choose a payment frequency and select your benefits."
+        eyebrow={t("Planning")}
+        title={name(product.name, product.nameBn)}
+        description={t("Review your policy details, choose a payment frequency and select your benefits.")}
       />
 
-      <section className="plan-facts" aria-label="Selected policy details">
-        <p>Policy term: <strong>{selectedTerm.term} year{Number(selectedTerm.term) === 1 ? "" : "s"}</strong></p>
-        <p>Coverage: <strong>{formatTaka(selectedFaceValue.faceValue)}</strong></p>
+      <section className="plan-facts" aria-label={t("Selected policy details")}>
+        <p>{t("Policy term: ")}<strong>{n(selectedTerm.term)}{t(Number(selectedTerm.term) === 1 ? " year" : " years")}</strong></p>
+        <p>{t("Coverage: ")}<strong>{n(formatTaka(selectedFaceValue.faceValue))}</strong></p>
       </section>
 
       <section className="frequency-section">
-        <h2>Premium payment frequency</h2>
+        <h2>{t("Premium payment frequency")}</h2>
         <div className="frequency-options">
           {paymentModes.map((mode) => {
             const active =
@@ -144,7 +144,7 @@ export function ProductPage({
                   borderColor: "#0A702D",
                 }}
               >
-                {mode.modeName}
+                {t(mode.modeName)}
               </button>
             );
           })}
@@ -153,12 +153,9 @@ export function ProductPage({
 
       <section className="benefits-section">
         <div className="page-title">
-          <span>Coverage benefits</span>
-          <h2>Select your benefits</h2>
-          <p>
-            Mandatory benefits are included automatically.
-            Optional benefits can be added or removed.
-          </p>
+          <span>{t("Coverage benefits")}</span>
+          <h2>{t("Select your benefits")}</h2>
+          <p>{t("Mandatory benefits are included automatically. Optional benefits can be added or removed.")}</p>
         </div>
 
         <div className="benefit-rows">
@@ -185,16 +182,15 @@ export function ProductPage({
                 />
 
                 <span className="benefit-row-name">
-                  <strong>{benefit.name}</strong>
-                  {benefit.nameBn && <small>{benefit.nameBn}</small>}
+                  <strong>{name(benefit.name, benefit.nameBn)}</strong>
                   {/* <small>
                     {benefit.isMandatory ? "Mandatory benefit" : "Optional benefit"}
                   </small> */}
                 </span>
 
                 <span className="benefit-row-premium">
-                  <strong>{formatTaka(premium)}</strong>
-                  <small>Per instalment</small>
+                  <strong>{n(formatTaka(premium))}</strong>
+                  <small>{t("Per instalment")}</small>
                 </span>
 
                 {benefit.isMandatory && <Check size={17} />}
@@ -205,22 +201,21 @@ export function ProductPage({
       </section>
 
       <section className="product-card premium-summary">
-        <h2>Premium summary</h2>
+        <h2>{t("Premium summary")}</h2>
 
         <div className="product-premium">
-          <span>{selectedMode.modeName} premium</span>
-          <strong>{formatTaka(instalmentPremium)}</strong>
+          <span>{t(selectedMode.modeName)}{t(" premium")}</span>
+          <strong>{n(formatTaka(instalmentPremium))}</strong>
         </div>
 
         <p className="product-description">
-          {instalmentsPerYear} instalments per year
-        </p>
+          {n(instalmentsPerYear)}{t(" instalments per year")}</p>
       </section>
 
       <PageActions
         onBack={onBack}
         onContinue={onContinue}
-        continueLabel="Continue to KYC"
+        continueLabel={t("Continue to KYC")}
         disabled={!canContinue}
       />
     </>

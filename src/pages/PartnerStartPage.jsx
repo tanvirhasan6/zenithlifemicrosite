@@ -1,3 +1,4 @@
+import { useLocale } from "../i18n/LocaleProvider";
 import { ArrowRight } from "lucide-react";
 import { landingParties } from "../data/catalog";
 
@@ -6,18 +7,14 @@ export function PartnerStartPage({
   loadingParty,
   error,
 }) {
+  const { t } = useLocale();
   return (
     <section className="partner-start">
-      <span className="partner-start-kicker">
-        Temporary demo launcher
-      </span>
+      <span className="partner-start-kicker">{t("Temporary demo launcher")}</span>
 
-      <h1>Where did you come from?</h1>
+      <h1>{t("Where did you come from?")}</h1>
 
-      <p>
-        Choose a sample entry point to preview the matching
-        payment options.
-      </p>
+      <p>{t("Choose a sample entry point to preview the matching payment options.")}</p>
 
       <div className="partner-grid">
         {landingParties.map((party) => (
@@ -34,7 +31,7 @@ export function PartnerStartPage({
 
             <span>
               {loadingParty === party.id
-                ? "Verifying..."
+                ? t("Verifying...")
                 : party.name}
             </span>
 
@@ -49,11 +46,7 @@ export function PartnerStartPage({
         </p>
       )}
 
-      <p className="partner-start-note">
-        This test page can be switched off with
-        SHOW_PARTNER_LAUNCHER in App.jsx when partner links
-        are ready.
-      </p>
+      <p className="partner-start-note">{t("This test page can be switched off with SHOW_PARTNER_LAUNCHER in App.jsx when partner links are ready.")}</p>
     </section>
   );
 }

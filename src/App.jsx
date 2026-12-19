@@ -1,10 +1,7 @@
+import { asciiDigits, LanguageSelector, useLocale } from "./i18n/LocaleProvider";
 import { useEffect, useRef, useState } from "react";
+import { emptyOptions } from "./data/catalog";
 import {
-  emptyOptions,
-  paymentMethods,
-} from "./data/catalog";
-import {
-  createPolicyPdf,
   clearSavedPurchaseDraft,
   findProduct,
   formatTaka,
@@ -46,7 +43,7 @@ function isValidBirthDate(value) {
 }
 
 function normalizeMobile(value) {
-  return String(value ?? "").replace(/\D/g, "");
+  return asciiDigits(value).replace(/\D/g, "");
 }
 
 function calculateCompletedAge(birthDate) {
@@ -68,6 +65,7 @@ function calculateCompletedAge(birthDate) {
 }
 
 function App() {
+  const { t, n } = useLocale();
 
   const [csrfToken, setCsrfToken] = useState("");
 
@@ -147,9 +145,7 @@ function App() {
     nomineeIdBack: null,
     nomineePhoto: null,
   });
-  const [policyNumber, setPolicyNumber] = useState("");
   const [invoice, setInvoice] = useState(null);
-  const [documentUrl, setDocumentUrl] = useState("");
   const product = selectedCatalogueProduct || findProduct(options.productId);
   const selectedTerm = product?.terms?.find((item) => Number(item.term) === Number(options.term));
   const selectedFace = selectedTerm?.faceValues?.find((item) => Number(item.faceValue) === Number(options.faceValue));
@@ -159,7 +155,7 @@ function App() {
     id: String(selectedMode.modeCode),
     premium: Math.round(selectedBenefits.reduce((sum, benefit) => sum + Number(benefit.premiumRate || 0) * (Number(selectedFace.faceValue) / 1000), 0) * 100) / 100,
     frequency: selectedMode.modeName,
-    benefits: selectedBenefits.map((benefit) => ({ label: benefit.name, value: formatTaka(Math.round(Number(benefit.premiumRate || 0) * (Number(selectedFace.faceValue) / 1000) * 100) / 100) })),
+    benefits: selectedBenefits.map((benefit) => ({ label: benefit.name, labelBn: benefit.nameBn, value: formatTaka(Math.round(Number(benefit.premiumRate || 0) * (Number(selectedFace.faceValue) / 1000) * 100) / 100) })),
   } : product?.variants?.find((item) => item.id === options.variantId) || product?.variants?.[0];
 
   async function persistLeadDraft(draft, targetLeadId = lead?.leadId) {
@@ -352,10 +348,8 @@ function App() {
           setCurrentPage(1);
           setPendingRestorePage(1);
           setLead(null);
-          setPolicyNumber("");
           setInvoice(null);
           setProposalNumber("");
-          setDocumentUrl("");
 
         } else {
           // RELOAD: recover the existing browser session.
@@ -1063,24 +1057,11 @@ function App() {
   }
 
   function completeDemoPayment() {
-    const createdPolicyNumber = `ZL-${new Date().getFullYear()}-${Date.now().toString().slice(-7)}`;
-    const createdDocument = createPolicyPdf([
-      `SAMPLE INVOICE: ${invoice?.number || "Not available"}`,
-      `SAMPLE POLICY NUMBER: ${createdPolicyNumber}`,
-      `Applicant: ${kyc.name}`,
-      `Product: ${product.name}`,
-      `Premium: ${formatTaka(variant.premium)} (${variant.frequency})`,
-      `Coverage: ${variant.benefits.map((benefit) => `${benefit.label} ${benefit.value}`).join("; ")}`,
-      `Payment channel: ${paymentMethods.find((method) => method.id === options.paymentMethod)?.name || "Upay"}`,
-      "DEMO ONLY - NO INSURANCE COVER IS IN FORCE",
-    ]);
-    setPolicyNumber(createdPolicyNumber);
     setInvoice((current) => ({
       ...current,
       status: "Paid · demo",
       paidAt: new Date().toISOString(),
     }));
-    setDocumentUrl(URL.createObjectURL(createdDocument));
     saveOptions(emptyOptions);
     goToPage(8);
   }
@@ -1120,11 +1101,8 @@ function App() {
       nomineeIdBack: null,
       nomineePhoto: null,
     });
-    setPolicyNumber("");
     setInvoice(null);
     setProposalNumber("");
-    if (documentUrl) URL.revokeObjectURL(documentUrl);
-    setDocumentUrl("");
     setLauncherError("");
     setLoadingParty("");
     goToPage(1);
@@ -1134,13 +1112,14 @@ function App() {
     return (
       <main className="purchase-app">
         <div className="flow-card">
+          <LanguageSelector />
           {entryStatus === "checking" ? (
-            <p>Validating your secure partner session...</p>
+            <p>{t("Validating your secure partner session...")}</p>
           ) : (
             <div role="alert">
-              <p>{entryError}</p>
+              <p>{t(entryError)}</p>
               {entryErrorCode !== "mobile_session_open" && (
-                <p>Please return to the partner and start a new session.</p>
+                <p>{t("Please return to the partner and start a new session.")}</p>
               )}
             </div>
           )}
@@ -1152,29 +1131,25 @@ function App() {
   return (
     <main className="purchase-app">
       <div className="flow-card">
+        <LanguageSelector />
         {pendingJourney ? (
           <div className="page-title">
-            <span>Existing customer journey</span>
-            <h1>We found a pending journey</h1>
-            <p>
-              A previous purchase journey is pending for this mobile number.
-              Would you like to continue it or start a new journey?
-            </p>
+            <span>{t("Existing customer journey")}</span>
+            <h1>{t("We found a pending journey")}</h1>
+            <p>{t("A previous purchase journey is pending for this mobile number. Would you like to continue it or start a new journey?")}</p>
 
             {pendingJourney.journeyCode && (
-              <p>
-                Journey: {pendingJourney.journeyCode}
+              <p>{t("Journey: ")}{pendingJourney.journeyCode}
               </p>
             )}
 
             {pendingJourney.customerName && (
-              <p>
-                Customer: {pendingJourney.customerName}
+              <p>{t("Customer: ")}{pendingJourney.customerName}
               </p>
             )}
 
             {mobileError && (
-              <p role="alert">{mobileError}</p>
+              <p role="alert">{t(mobileError)}</p>
             )}
 
             <div className="page-actions">
@@ -1184,7 +1159,7 @@ function App() {
                 disabled={mobileSubmitting}
                 onClick={() => decideJourney("continue")}
               >
-                {mobileSubmitting ? "Processing..." : "Continue this"}
+                {t(mobileSubmitting ? "Processing..." : "Continue this")}
               </button>
 
               <button
@@ -1192,47 +1167,44 @@ function App() {
                 className="button"
                 disabled={mobileSubmitting}
                 onClick={() => decideJourney("new")}
-              >
-                New journey
-              </button>
+              >{t("New journey")}</button>
             </div>
           </div>
         ) : requiresMobile ? (
 
           <>
             <div className="page-title">
-              <span>Customer information</span>
+              <span>{t("Customer information")}</span>
               <h1>
-                {mobileProvidedByPartner
+                {t(mobileProvidedByPartner
                   ? "Confirm your date of birth"
-                  : "Enter your mobile number"}
+                  : "Enter your mobile number")}
               </h1>
               <p>
-                {mobileProvidedByPartner
+                {t(mobileProvidedByPartner
                   ? "Your mobile number was provided by the partner. Please enter your date of birth to continue."
-                  : "Please provide your Bangladesh mobile number and date of birth to start your secure purchase journey."}
+                  : "Please provide your Bangladesh mobile number and date of birth to start your secure purchase journey.")}
               </p>
             </div>
 
             <div className="form-grid">
               <label className="form-field full-field">
-                <span className="field-label">
-                  Mobile number <b className="required-star">*</b>
+                <span className="field-label">{t("Mobile number ")}<b className="required-star">*</b>
                 </span>
                 <input
                   type="tel"
-                  value={kyc.mobile}
+                  value={n(kyc.mobile)}
                   className={mobileProvidedByPartner ? "input-disabled" : ""}
                   onChange={(event) => {
                     setKyc((current) => ({
                       ...current,
-                      mobile: event.target.value
+                      mobile: asciiDigits(event.target.value)
                         .replace(/\D/g, "")
                         .slice(0, 11),
                     }));
                     setMobileError("");
                   }}
-                  placeholder="01XXXXXXXXX"
+                  placeholder={t("01XXXXXXXXX")}
                   inputMode="tel"
                   autoComplete="tel"
                   maxLength={11}
@@ -1240,14 +1212,13 @@ function App() {
                 />
                 {mobileError && (
                   <small className="field-error" role="alert">
-                    {mobileError}
+                    {t(mobileError)}
                   </small>
                 )}
               </label>
 
               <label className="form-field full-field">
-                <span className="field-label">
-                  Date of birth <b className="required-star">*</b>
+                <span className="field-label">{t("Date of birth ")}<b className="required-star">*</b>
                 </span>
                 <CalendarInput
                   value={kyc.birthDate}
@@ -1272,7 +1243,7 @@ function App() {
                 disabled={mobileSubmitting}
                 onClick={() => submitMobile()}
               >
-                {mobileSubmitting ? "Saving..." : "Continue"}
+                {t(mobileSubmitting ? "Saving..." : "Continue")}
               </button>
             </div>
           </>
@@ -1283,7 +1254,7 @@ function App() {
             )}
             {draftSaveError && (
               <p className="field-error" role="alert">
-                {draftSaveError}
+                {t(draftSaveError)}
               </p>
             )}
             {currentPage === 1 && (
@@ -1362,8 +1333,6 @@ function App() {
                 invoice={invoice}
                 proposalNumber={proposalNumber}
                 paymentMethod={options.paymentMethod}
-                policyNumber={policyNumber}
-                documentUrl={documentUrl}
                 onPaymentMethod={(value) =>
                   updateOption("paymentMethod", value)
                 }

@@ -1,92 +1,123 @@
-import {
-  ArrowRight,
-  Check,
-  ShieldCheck,
-} from "lucide-react";
-import { paymentMethods } from "../data/catalog";
-import { formatTaka } from "../utils/purchase";
+import { useEffect, useState } from "react";
+import { Check, Download, RotateCcw } from "lucide-react";
+import { useLocale } from "../i18n/LocaleProvider";
 
-export function ConfirmationPage({
-  product,
-  variant,
-  kyc,
-  paymentMethod,
-  invoice,
-  policyNumber,
-  documentUrl,
-  onRestart,
-}) {
-  const methodName =
-    paymentMethods.find(
-      (method) => method.id === paymentMethod,
-    )?.name || "Upay";
+const fallback = {
+  en: { receiptReady: "Your e-receipt", loading: "Loading receipt…", loadError: "Unable to load the receipt.", downloadError: "Unable to download the receipt. Please try again.", language: "Receipt language" },
+  bn: { receiptReady: "আপনার ই-রসিদ", loading: "রসিদ লোড হচ্ছে…", loadError: "রসিদ লোড করা যায়নি।", downloadError: "রসিদ ডাউনলোড করা যায়নি। আবার চেষ্টা করুন।", language: "রসিদের ভাষা" },
+};
+
+function receiptUrl(path, lang) {
+  const base = (import.meta.env.VITE_SECURED_BACKEND_URL || "http://localhost:5004").replace(/\/+$/, "");
+  return `${base}/api/v1/browser/receipt${path}?lang=${lang}`;
+}
+
+function receiptRequestOptions(signal) {
+  return {
+    credentials: "include",
+    headers: { "X-Client-ID": import.meta.env.VITE_BROWSER_CLIENT_ID },
+    signal,
+  };
+}
+
+export function ConfirmationPage({ onRestart }) {
+  const { lang } = useLocale();
+  const [receipt, setReceipt] = useState(null);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [downloading, setDownloading] = useState(false);
+  const labels = receipt?.t || fallback[lang];
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setReceipt(null);
+    setError("");
+
+    async function loadReceipt() {
+      try {
+        const response = await fetch(receiptUrl("", lang), receiptRequestOptions(controller.signal));
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.status !== "success" || !data.receipt) throw new Error();
+        setReceipt(data.receipt);
+      } catch (failure) {
+        if (failure.name !== "AbortError") setError("loadError");
+      }
+    }
+
+    loadReceipt();
+    return () => controller.abort();
+  }, [lang, retry]);
+
+  async function downloadReceipt() {
+    setDownloading(true);
+    setError("");
+    try {
+      const response = await fetch(receiptUrl("/download", lang), receiptRequestOptions());
+      if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf")) {
+        throw new Error();
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `e-receipt-${lang}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setError("downloadError");
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   return (
-    <div className="confirmation-page">
-      <span className="success-icon">
-        <Check size={26} />
-      </span>
-      <span className="confirmation-kicker">
-        Journey complete
-      </span>
-      <h1>Application journey completed</h1>
-      <p>
-        Demo payment completed. This sample policy number
-        and e-document are for preview only; no real policy
-        was issued.
-      </p>
-      <div className="policy-card">
-        <div className="policy-card-heading">
-          <ShieldCheck size={18} />
-          <span>ZENITH LIFE · SAMPLE POLICY</span>
-        </div>
-        <div className="review-line">
-          <span>Demo invoice no.</span>
-          <strong>{invoice?.number}</strong>
-        </div>
-        <div className="review-line">
-          <span>Demo policy no.</span>
-          <strong>{policyNumber}</strong>
-        </div>
-        <div className="review-line">
-          <span>Product</span>
-          <strong>{product.name}</strong>
-        </div>
-        <div className="review-line">
-          <span>Premium</span>
-          <strong>
-            {formatTaka(variant.premium)} ·{" "}
-            {variant.frequency}
-          </strong>
-        </div>
-        <div className="review-line">
-          <span>Payment channel</span>
-          <strong>{methodName}</strong>
-        </div>
-        <div className="review-line">
-          <span>Applicant</span>
-          <strong>{kyc.name}</strong>
+    <div className="confirmation-page receipt-page" lang={lang}>
+      <div className="receipt-heading">
+        <div>
+          <span className="success-icon">
+            <Check size={22} />
+          </span>
+          <h1>{labels.receiptReady}</h1>
         </div>
       </div>
-      <a
-        className="button button-next document-download"
-        href={documentUrl}
-        download={`${policyNumber}.pdf`}
-      >
-        Download e-document <ArrowRight size={15} />
-      </a>
-      <div className="info-note">
-        <Check size={15} />
-        <span>
-          On launch, payment status and policy documents
-          should be sent by SMS and email.
-        </span>
-      </div>
-      <button
-        className="button button-next"
-        onClick={onRestart}
-      >
-        Return to cover types <ArrowRight size={15} />
+      {!receipt && !error && <p role="status">{labels.loading}</p>}
+      {error && <p className="field-error" role="alert">{labels[error] || fallback[lang][error]}</p>}
+      {receipt && (
+        <>
+          {receipt.isDemo && <p>{labels.demoNotice}</p>}
+          <section className="policy-card">
+            <h2>{labels.policySection}</h2>
+            {receipt.policyRows.map(([label, value]) => (
+              <div className="review-line" key={label}>
+                <span>{label}</span>
+                <strong>{value}</strong>
+              </div>
+            ))}
+          </section>
+          <section className="policy-card">
+            <h2>{labels.benefitSection}</h2>
+            {receipt.benefits.map((benefit) => (
+              <div className="review-line" key={benefit.name}>
+                <span>{benefit.name}</span>
+                <strong>{benefit.amount}</strong>
+              </div>
+            ))}
+          </section>
+          <button type="button" className="button button-next document-download" onClick={downloadReceipt} disabled={downloading}>
+            <Download size={16} />
+            {downloading ? labels.downloading : labels.download}
+          </button>
+        </>
+      )}
+      {error === "loadError" && (
+        <button type="button" className="button" onClick={() => setRetry(current => current + 1)}>
+          <RotateCcw size={16} />
+          {lang === "bn" ? "আবার চেষ্টা করুন" : "Try again"}
+        </button>
+      )}
+      <button type="button" className="button button-back receipt-restart" onClick={onRestart}>
+        {receipt?.t.restart || (lang === "bn" ? "কভার তালিকায় ফিরুন" : "Return to cover types")}
       </button>
     </div>
   );

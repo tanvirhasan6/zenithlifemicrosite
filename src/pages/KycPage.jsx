@@ -1,3 +1,4 @@
+import { asciiDigits, useLocale } from "../i18n/LocaleProvider";
 import { useState } from "react";
 import { ChevronDown, ShieldCheck } from "lucide-react";
 import { idTypes } from "../data/catalog";
@@ -21,6 +22,7 @@ export function KycPage({
   occupationLoading = false,
   occupationError = "",
 }) {
+  const { t, n } = useLocale();
   const [attempted, setAttempted] = useState(false);
   const normalizedMobile = String(kyc.mobile ?? "").replace(/\D/g, "");
   const mobileIsValid = /^01[3-9]\d{8}$/.test(normalizedMobile);
@@ -79,16 +81,15 @@ export function KycPage({
   return (
     <>
       <PageTitle
-        eyebrow="Customer KYC"
-        title="Applicant information"
-        description="Enter details as shown on the applicant’s identity document."
+        eyebrow={t("Customer KYC")}
+        title={t("Applicant information")}
+        description={t("Enter details as shown on the applicant’s identity document.")}
       />
       <div className="form-grid">
         <label
           className={`form-field full-field ${(attempted || Boolean(kyc.name)) && !kyc.name.trim() ? "field-invalid" : ""}`}
         >
-          <span className="field-label">
-            Full legal name{" "}
+          <span className="field-label">{t("Full legal name")}{" "}
             <b className="required-star">*</b>
           </span>
           <input
@@ -96,21 +97,20 @@ export function KycPage({
             onChange={(event) =>
               onChange("name", event.target.value)
             }
-            placeholder="Example: Samira Rahman"
+            placeholder={t("Example: Samira Rahman")}
             autoComplete="name"
           />
         </label>
         <label
           className={`form-field ${attempted && !kyc.gender ? "field-invalid" : ""}`}
         >
-          <span className="field-label">
-            Gender <b className="required-star">*</b>
+          <span className="field-label">{t("Gender ")}<b className="required-star">*</b>
           </span>
 
           {String(productId) === "51" ? (
             <input
               type="text"
-              value="Female"
+              value={t("Female")}
               readOnly
               className="readonly-field"
             />
@@ -122,19 +122,18 @@ export function KycPage({
                   onChange("gender", event.target.value)
                 }
               >
-                <option value="">Select gender</option>
-                <option>Female</option>
-                <option>Male</option>
-                <option>Other</option>
-                <option>Prefer not to say</option>
+                <option value="">{t("Select gender")}</option>
+                <option value={"Female"}>{t("Female")}</option>
+                <option value={"Male"}>{t("Male")}</option>
+                <option value={"Other"}>{t("Other")}</option>
+                <option value={"Prefer not to say"}>{t("Prefer not to say")}</option>
               </select>
               <ChevronDown size={15} />
             </span>
           )}
         </label>
         <label className={`form-field ${attempted && !kyc.occupationCode ? "field-invalid" : ""}`}>
-          <span className="field-label">
-            Occupation <b className="required-star">*</b>
+          <span className="field-label">{t("Occupation ")}<b className="required-star">*</b>
           </span>
           <span className="select-wrap">
             <select
@@ -142,7 +141,7 @@ export function KycPage({
               onChange={(event) => onChange("occupationCode", event.target.value)}
               disabled={occupationLoading}
             >
-              <option value="">{occupationLoading ? "Loading occupations..." : "Select occupation"}</option>
+              <option value="">{t(occupationLoading ? "Loading occupations..." : "Select occupation")}</option>
               {occupations.map((occupation) => (
                 <option key={occupation.code} value={occupation.code}>
                   {occupation.name}
@@ -152,36 +151,34 @@ export function KycPage({
             <ChevronDown size={15} />
           </span>
           {occupationError && (
-            <small className="field-error">{occupationError}</small>
+            <small className="field-error">{t(occupationError)}</small>
           )}
         </label>
         <label className={`form-field ${attempted && !kyc.maritalStatus ? "field-invalid" : ""}`}>
-          <span className="field-label">
-            Marital status <b className="required-star">*</b>
+          <span className="field-label">{t("Marital status ")}<b className="required-star">*</b>
           </span>
           <span className="select-wrap">
             <select
               value={String(kyc.maritalStatus ?? "")}
               onChange={(event) => onChange("maritalStatus", event.target.value)}
             >
-              <option value="">Select marital status</option>
-              <option value="1">Single</option>
-              <option value="2">Married</option>
-              <option value="3">Widowed</option>
-              <option value="4">Divorced</option>
+              <option value="">{t("Select marital status")}</option>
+              <option value="1">{t("Single")}</option>
+              <option value="2">{t("Married")}</option>
+              <option value="3">{t("Widowed")}</option>
+              <option value="4">{t("Divorced")}</option>
             </select>
             <ChevronDown size={15} />
           </span>
         </label>
         {String(kyc.maritalStatus) === "2" && (
           <label className={`form-field ${(attempted || Boolean(kyc.spouseName)) && !kyc.spouseName?.trim() ? "field-invalid" : ""}`}>
-            <span className="field-label">
-              Spouse name <b className="required-star">*</b>
+            <span className="field-label">{t("Spouse name ")}<b className="required-star">*</b>
             </span>
             <input
               value={kyc.spouseName || ""}
               onChange={(event) => onChange("spouseName", event.target.value)}
-              placeholder="Spouse’s full name"
+              placeholder={t("Spouse’s full name")}
               autoComplete="off"
             />
           </label>
@@ -189,52 +186,49 @@ export function KycPage({
         <label
           className={`form-field ${(attempted || Boolean(kyc.fatherName)) && !kyc.fatherName.trim() ? "field-invalid" : ""}`}
         >
-          <span className="field-label">
-            Father’s name <b className="required-star">*</b>
+          <span className="field-label">{t("Father’s name ")}<b className="required-star">*</b>
           </span>
           <input
             value={kyc.fatherName}
             onChange={(event) =>
               onChange("fatherName", event.target.value)
             }
-            placeholder="Father’s full name"
+            placeholder={t("Father’s full name")}
             autoComplete="off"
           />
         </label>
         <label
           className={`form-field ${(attempted || Boolean(kyc.motherName)) && !kyc.motherName.trim() ? "field-invalid" : ""}`}
         >
-          <span className="field-label">
-            Mother’s name <b className="required-star">*</b>
+          <span className="field-label">{t("Mother’s name ")}<b className="required-star">*</b>
           </span>
           <input
             value={kyc.motherName}
             onChange={(event) =>
               onChange("motherName", event.target.value)
             }
-            placeholder="Mother’s full name"
+            placeholder={t("Mother’s full name")}
             autoComplete="off"
           />
         </label>
         <label
           className={`form-field ${(attempted || Boolean(kyc.mobile)) && !mobileIsValid ? "field-invalid" : ""}`}
         >
-          <span className="field-label">
-            Mobile number <b className="required-star">*</b>
+          <span className="field-label">{t("Mobile number ")}<b className="required-star">*</b>
           </span>
           <input
-            value={normalizedMobile}
+            value={n(normalizedMobile)}
             readOnly={mobileIsLocked}
             className={mobileIsLocked ? "readonly-field" : ""}
             onChange={(event) =>
               onChange(
                 "mobile",
-                event.target.value
+                asciiDigits(event.target.value)
                   .replace(/\D/g, "")
                   .slice(0, 11),
               )
             }
-            placeholder="01XXXXXXXXX"
+            placeholder={t("01XXXXXXXXX")}
             inputMode="tel"
             autoComplete="tel"
             maxLength={11}
@@ -242,15 +236,14 @@ export function KycPage({
           />
           {mobileError && (
             <small className="field-error">
-              {mobileError}
+              {t(mobileError)}
             </small>
           )}
         </label>
         <label
           className={`form-field ${attempted && !idTypeIsValid ? "field-invalid" : ""}`}
         >
-          <span className="field-label">
-            ID document type{" "}
+          <span className="field-label">{t("ID document type")}{" "}
             <b className="required-star">*</b>
           </span>
           <span className="select-wrap">
@@ -263,9 +256,9 @@ export function KycPage({
                 onFile("idBack", null);
               }}
             >
-              <option value="">Choose document type</option>
+              <option value="">{t("Choose document type")}</option>
               {idTypes.map((type) => (
-                <option key={type}>{type}</option>
+                <option key={type} value={type}>{t(type)}</option>
               ))}
             </select>
             <ChevronDown size={15} />
@@ -275,21 +268,21 @@ export function KycPage({
           className={`form-field ${(attempted || Boolean(kyc.idNumber)) && !idNumberIsValid ? "field-invalid" : ""}`}
         >
           <span className="field-label">
-            {kyc.idType || "ID"} number{" "}
+            {t(kyc.idType || "ID")}{t(" number")}{" "}
             <b className="required-star">*</b>
           </span>
           <input
-            value={kyc.idNumber}
+            value={n(kyc.idNumber)}
             onChange={(event) =>
               onChange(
                 "idNumber",
-                event.target.value.slice(0, 25),
+                asciiDigits(event.target.value).slice(0, 25),
               )
             }
             placeholder={
-              kyc.idType === "National ID"
+              t(kyc.idType === "National ID"
                 ? "10, 13, or 17 digits"
-                : "Document number"
+                : "Document number")
             }
             inputMode={
               kyc.idType === "National ID" ||
@@ -301,34 +294,33 @@ export function KycPage({
             aria-invalid={Boolean(idError)}
           />
           {idError && (
-            <small className="field-error">{idError}</small>
+            <small className="field-error">{t(idError)}</small>
           )}
         </label>
         <label
           className={`form-field ${(attempted || Boolean(kyc.email)) && !emailIsValid ? "field-invalid" : ""}`}
         >
-          <span className="field-label">Email address</span>
+          <span className="field-label">{t("Email address")}</span>
           <input
             type="email"
             value={kyc.email}
             onChange={(event) =>
               onChange("email", event.target.value)
             }
-            placeholder="name@example.com"
+            placeholder={t("name@example.com")}
             autoComplete="email"
             aria-invalid={Boolean(emailError)}
           />
           {emailError && (
             <small className="field-error">
-              {emailError}
+              {t(emailError)}
             </small>
           )}
         </label>
         <label
           className={`form-field full-field ${(attempted || Boolean(kyc.address)) && !kyc.address.trim() ? "field-invalid" : ""}`}
         >
-          <span className="field-label">
-            Present address{" "}
+          <span className="field-label">{t("Present address")}{" "}
             <b className="required-star">*</b>
           </span>
           <input
@@ -336,16 +328,16 @@ export function KycPage({
             onChange={(event) =>
               onChange("address", event.target.value)
             }
-            placeholder="House, road, area, district"
+            placeholder={t("House, road, area, district")}
             autoComplete="street-address"
           />
         </label>
         <div className="form-field full-field upload-section">
-          <strong>Upload documents</strong>
+          <strong>{t("Upload documents")}</strong>
           <span className="upload-grid">
             {kyc.idType && (
               <FileUpload
-                label="ID front side"
+                label={t("ID front side")}
                 file={files.idFront}
                 onChange={(file) => onFile("idFront", file)}
                 otherFiles={otherFilesFor("idFront")}
@@ -358,7 +350,7 @@ export function KycPage({
             )}
             {kyc.idType === "National ID" && (
               <FileUpload
-                label="ID back side"
+                label={t("ID back side")}
                 file={files.idBack}
                 onChange={(file) => onFile("idBack", file)}
                 otherFiles={otherFilesFor("idBack")}
@@ -370,7 +362,7 @@ export function KycPage({
               />
             )}
             <FileUpload
-              label="Applicant photo"
+              label={t("Applicant photo")}
               file={files.photo}
               onChange={(file) => onFile("photo", file)}
               otherFiles={otherFilesFor("photo")}
@@ -380,7 +372,7 @@ export function KycPage({
               }
             />
             <FileUpload
-              label="Signature"
+              label={t("Signature")}
               file={files.signature}
               onChange={(file) => onFile("signature", file)}
               otherFiles={otherFilesFor("signature")}
@@ -395,18 +387,12 @@ export function KycPage({
       </div>
       <div className="info-note">
         <ShieldCheck size={15} />
-        <span>
-          Demo only: form text, including ID numbers, is
-          saved in this browser for up to 30 days. Do not
-          enter real customer information in this prototype.
-          Uploaded images stay in page memory and must be
-          selected again after a reload.
-        </span>
+        <span>{t("Demo only: form text, including ID numbers, is saved in this browser for up to 30 days. Do not enter real customer information in this prototype. Uploaded images stay in page memory and must be selected again after a reload.")}</span>
       </div>
       <PageActions
         onBack={onBack}
         onContinue={continueToNext}
-        continueLabel="Continue to nominee"
+        continueLabel={t("Continue to nominee")}
       />
     </>
   );
