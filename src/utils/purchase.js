@@ -1,6 +1,5 @@
 import {
   emptyOptions,
-  paymentMethods,
   products,
   relationships,
   STORAGE_KEY,
@@ -39,7 +38,7 @@ export function validateIdNumber(type, value) {
   if (type === "Birth certificate")
     return /^(\d{13}|\d{17})$/.test(clean);
   if (type === "Passport")
-    return /^[A-Za-z0-9]{6,20}$/.test(clean);
+    return /^(?=.*[A-Za-z0-9])[A-Za-z0-9-]{6,20}$/.test(clean);
   return /^[A-Za-z0-9-]{5,25}$/.test(clean);
 }
 
@@ -57,10 +56,6 @@ export function readSavedOptions() {
 
   try {
     const saved = draft?.options || draft || {};
-
-    const paymentIsValid = paymentMethods.some(
-      (method) => method.id === saved.paymentMethod,
-    );
 
     const relationshipIsValid = relationships.includes(
       saved.nomineeRelationship,
@@ -98,10 +93,6 @@ export function readSavedOptions() {
           : "",
 
       selectedBenefitIds,
-
-      paymentMethod: paymentIsValid
-        ? saved.paymentMethod
-        : "upay",
 
       nomineeRelationship: relationshipIsValid
         ? saved.nomineeRelationship

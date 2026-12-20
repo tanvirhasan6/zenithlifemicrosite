@@ -1,7 +1,7 @@
-import { asciiDigits, useLocale } from "../i18n/LocaleProvider";
+import { englishId, useLocale } from "../i18n/LocaleProvider";
 import { useState } from "react";
 import { ChevronDown, UserRound } from "lucide-react";
-import { idTypes, relationships } from "../data/catalog";
+import { idTypes } from "../data/catalog";
 import { FileUpload } from "../components/FileUpload";
 import {
   PageActions,
@@ -19,9 +19,23 @@ export function NomineePage({
   valid,
   spouseName = "",
   maritalStatus = "",
+  relationships = [],
+  relationshipsLoading = false,
+  relationshipsError = "",
 }) {
+
+  const nomineeIdType = idTypes.find(
+    (type) => type.value === String(nominee.idType)
+  );
+  const nomineeIdLabel = nomineeIdType?.label || "";
+  const isMinor =
+  nominee.age !== "" &&
+  nominee.age !== null &&
+  nominee.age !== undefined &&
+  Number(nominee.age) < 18;
   const { t, n } = useLocale();
   const [attempted, setAttempted] = useState(false);
+
   const otherFilesFor = (key) =>
     Object.entries(files)
       .filter(
@@ -32,15 +46,15 @@ export function NomineePage({
     const file = files[key];
     return Boolean(
       file &&
-        Object.entries(files).some(
-          ([otherKey, otherFile]) =>
-            otherKey !== key &&
-            otherFile &&
-            otherFile.name.toLowerCase() ===
-              file.name.toLowerCase() &&
-            otherFile.size === file.size &&
-            otherFile.lastModified === file.lastModified,
-        ),
+      Object.entries(files).some(
+        ([otherKey, otherFile]) =>
+          otherKey !== key &&
+          otherFile &&
+          otherFile.name.toLowerCase() ===
+          file.name.toLowerCase() &&
+          otherFile.size === file.size &&
+          otherFile.lastModified === file.lastModified,
+      ),
     );
   };
   function continueToNext() {
@@ -50,15 +64,15 @@ export function NomineePage({
     }
     onContinue();
   }
+
   const nomineeIdError =
     (attempted || Boolean(nominee.idNumber)) &&
-    !validateIdNumber(nominee.idType, nominee.idNumber)
-      ? nominee.idType === "National ID" ||
-        nominee.idType === "Birth certificate"
-        ? nominee.idType === "National ID"
-          ? "Enter 10, 13, or 17 digits."
-          : "Enter 13 or 17 digits."
-        : "Check the document number format."
+      !validateIdNumber(nomineeIdLabel, nominee.idNumber)
+      ? nomineeIdLabel === "National ID"
+        ? "Enter 10, 13, or 17 digits."
+        : nomineeIdLabel === "Birth certificate"
+          ? "Enter 13 or 17 digits."
+          : "Check the document number format."
       : "";
 
   return (
@@ -86,6 +100,28 @@ export function NomineePage({
           />
         </label>
         <label
+          className={`form-field ${attempted && (
+            nominee.age === "" ||
+            !Number.isInteger(Number(nominee.age)) ||
+            Number(nominee.age) < 0 ||
+            Number(nominee.age) > 120
+          ) ? "field-invalid" : ""
+            }`}
+        >
+          <span className="field-label">
+            {t("Nominee age")} <b className="required-star">*</b>
+          </span>
+          <input
+            type="number"
+            min="0"
+            max="120"
+            step="1"
+            value={nominee.age ?? ""}
+            onChange={(event) => onChange("age", event.target.value)}
+            placeholder={t("Enter age")}
+          />
+        </label>
+        <label
           className={`form-field ${attempted && !nominee.relationship ? "field-invalid" : ""}`}
         >
           <span className="field-label">{t("Relationship ")}<b className="required-star">*</b>
@@ -96,20 +132,122 @@ export function NomineePage({
               onChange={(event) =>
                 onChange("relationship", event.target.value)
               }
+              disabled={relationshipsLoading || relationships.length === 0}
             >
+              <option value="">
+                {relationshipsLoading
+                  ? "Loading relationships..."
+                  : "Choose relationship"}
+              </option>
+
               {relationships.map((relationship) => (
                 <option
-                  key={relationship}
-                  value={relationship}
-                  disabled={relationship === "Spouse" && String(maritalStatus) !== "2"}
+                  key={relationship.code}
+                  value={relationship.code}
+                  disabled={
+                    relationship.name === "Spouse" &&
+                    String(maritalStatus) !== "2"
+                  }
                 >
-                  {t(relationship)}
+                  {t(relationship.name)}
                 </option>
               ))}
             </select>
             <ChevronDown size={15} />
           </span>
+
+          {relationshipsError && (
+            <p className="text-sm text-red-600">
+              {relationshipsError}
+            </p>
+          )}
         </label>
+        {isMinor && (
+          <>
+            <div className="full-field">
+              <h3 className="font-semibold">
+                {t("Guardian information")}
+              </h3>
+              <p className="text-sm text-slate-500">
+                {t("A nominee under 18 must have a guardian aged 18 or above.")}
+              </p>
+            </div>
+
+            <label
+              className={`form-field full-field ${attempted && !nominee.guardianName?.trim()
+                  ? "field-invalid" : ""
+                }`}
+            >
+              <span className="field-label">
+                {t("Guardian full name")} <b className="required-star">*</b>
+              </span>
+              <input
+                value={nominee.guardianName || ""}
+                onChange={(event) =>
+                  onChange("guardianName", event.target.value)
+                }
+                placeholder={t("Enter guardian name")}
+              />
+            </label>
+
+            <label
+              className={`form-field ${attempted && (
+                  nominee.guardianAge === "" ||
+                  !Number.isInteger(Number(nominee.guardianAge)) ||
+                  Number(nominee.guardianAge) < 18 ||
+                  Number(nominee.guardianAge) > 120
+                ) ? "field-invalid" : ""
+                }`}
+            >
+              <span className="field-label">
+                {t("Guardian age")} <b className="required-star">*</b>
+              </span>
+              <input
+                type="number"
+                min="18"
+                max="120"
+                step="1"
+                value={nominee.guardianAge ?? ""}
+                onChange={(event) =>
+                  onChange("guardianAge", event.target.value)
+                }
+                placeholder={t("Enter guardian age")}
+              />
+            </label>
+
+            <label
+              className={`form-field ${attempted && !nominee.guardianRelationship
+                  ? "field-invalid" : ""
+                }`}
+            >
+              <span className="field-label">
+                {t("Guardian relationship")} <b className="required-star">*</b>
+              </span>
+              <span className="select-wrap">
+                <select
+                  value={nominee.guardianRelationship || ""}
+                  onChange={(event) =>
+                    onChange("guardianRelationship", event.target.value)
+                  }
+                  disabled={relationshipsLoading || relationships.length === 0}
+                >
+                  <option value="">
+                    {t("Choose guardian relationship")}
+                  </option>
+                  {relationships.map((relationship) => (
+                    <option
+                      key={relationship.code}
+                      value={relationship.code}
+                    >
+                      {t(relationship.name)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={15} />
+              </span>
+            </label>
+          </>
+        )}
         <label className="form-field">{t("Nominee share")}<input value={n("100%")} readOnly />
         </label>
         <label
@@ -130,7 +268,9 @@ export function NomineePage({
             >
               <option value="">{t("Choose document type")}</option>
               {idTypes.map((type) => (
-                <option key={type} value={type}>{t(type)}</option>
+                <option key={type.value} value={type.value}>
+                  {t(type.label)}
+                </option>
               ))}
             </select>
             <ChevronDown size={15} />
@@ -139,25 +279,25 @@ export function NomineePage({
         <label
           className={`form-field ${(attempted || Boolean(nominee.idNumber)) && !validateIdNumber(nominee.idType, nominee.idNumber) ? "field-invalid" : ""}`}
         >
-          <span className="field-label">{t("Nominee ID number")}{" "}
+          <span className="field-label">Nominee ID number{" "}
             <b className="required-star">*</b>
           </span>
           <input
-            value={n(nominee.idNumber)}
+            value={englishId(nominee.idNumber)}
             onChange={(event) =>
               onChange(
                 "idNumber",
-                asciiDigits(event.target.value).slice(0, 25),
+                englishId(event.target.value).slice(0, 25),
               )
             }
             placeholder={
-              t(nominee.idType === "National ID"
+              nomineeIdLabel === "National ID"
                 ? "10, 13, or 17 digits"
-                : "Document number")
+                : "Document number"
             }
             inputMode={
-              nominee.idType === "National ID" ||
-              nominee.idType === "Birth certificate"
+              nomineeIdLabel === "National ID" ||
+                nomineeIdLabel === "Birth certificate"
                 ? "numeric"
                 : "text"
             }
@@ -184,7 +324,7 @@ export function NomineePage({
                   hasDuplicate("nomineeIdFront"))
               }
             />
-            {nominee.idType === "National ID" && (
+            {nomineeIdLabel === "National ID" && (
               <FileUpload
                 label={t("Nominee ID back side")}
                 file={files.nomineeIdBack}

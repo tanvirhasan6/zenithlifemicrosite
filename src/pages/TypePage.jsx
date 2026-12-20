@@ -3,6 +3,7 @@ import { useLocale } from "../i18n/LocaleProvider";
 import { Check, Shield } from "lucide-react";
 import { PageTitle, PageActions } from "../components/FlowChrome";
 import { formatTaka } from "../utils/purchase";
+import { findSelectableTerm, isSelectableCoverage } from "../utils/planSelection";
 
 export function TypePage({
   products = [],
@@ -13,8 +14,12 @@ export function TypePage({
   onSelect,
   onBack,
   onContinue,
+  canContinue,
+  onRetry,
 }) {
   const { t, n, name } = useLocale();
+  const availableProducts = products.filter(findSelectableTerm);
+  const unavailable = !loading && (Boolean(error) || availableProducts.length === 0);
   return (
     <>
       <PageTitle
@@ -29,15 +34,20 @@ export function TypePage({
         <p className="field-error" role="alert">{t(error)}</p>
       )}
 
-      {!loading && !error && products.length === 0 && (
-        <p>{t("No insurance products are currently available for your age.")}</p>
+      {unavailable && !error && (
+        <p role="alert">{t("No insurance products with valid coverage are available.")}</p>
+      )}
+      {unavailable && onRetry && (
+        <button type="button" className="button" onClick={onRetry}>
+          {t("Try again")}
+        </button>
       )}
 
       <div className="product-list catalogue-product-list">
-        {products.map((product) => {
-          const firstTerm = product.terms?.[0];
-          const faceValues = firstTerm?.faceValues || [];
-          const selected = selectedProductId === product.productId;
+        {!unavailable && availableProducts.map((product) => {
+          const firstTerm = findSelectableTerm(product);
+          const faceValues = firstTerm.faceValues.filter(isSelectableCoverage);
+          const selected = String(selectedProductId) === String(product.productId);
 
           return (
             <article
@@ -93,12 +103,8 @@ export function TypePage({
         onBack={onBack}
         onContinue={onContinue}
         continueLabel={t("Configure plan")}
-        disabled={
-          !selectedProductId ||
-          selectedFaceValue === null ||
-          selectedFaceValue === undefined ||
-          loading
-        }
+        hideContinue={unavailable}
+        disabled={loading || !canContinue}
       />
     </>
   );

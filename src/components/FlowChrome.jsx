@@ -47,22 +47,25 @@ export function PageActions({
   onContinue,
   continueLabel = "Continue",
   disabled = false,
+  hideContinue = false,
 }) {
   const { t } = useLocale();
   return (
     <div className="page-actions">
       <button
+        type="button"
         className="button button-back"
         onClick={onBack}
       >
         <ArrowLeft size={15} />{t(" Back")}</button>
-      <button
+      {!hideContinue && <button
+        type="button"
         className="button button-next"
         disabled={disabled}
         onClick={onContinue}
       >
         {t(continueLabel)} <ArrowRight size={15} />
-      </button>
+      </button>}
     </div>
   );
 }

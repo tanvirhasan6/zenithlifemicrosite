@@ -7,6 +7,10 @@ export function asciiDigits(value) {
   return String(value ?? "").replace(/[০-৯]/g, digit => String("০১২৩৪৫৬৭৮৯".indexOf(digit)));
 }
 
+export function englishId(value) {
+  return asciiDigits(value).replace(/[^A-Za-z0-9-]/g, "");
+}
+
 export function LocaleProvider({ children }) {
   const [lang, setLang] = useState("en");
   useEffect(() => {

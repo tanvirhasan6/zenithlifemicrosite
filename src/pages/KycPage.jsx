@@ -1,4 +1,4 @@
-import { asciiDigits, useLocale } from "../i18n/LocaleProvider";
+import { asciiDigits, englishId, useLocale } from "../i18n/LocaleProvider";
 import { useState } from "react";
 import { ChevronDown, ShieldCheck } from "lucide-react";
 import { idTypes } from "../data/catalog";
@@ -107,7 +107,7 @@ export function KycPage({
           <span className="field-label">{t("Gender ")}<b className="required-star">*</b>
           </span>
 
-          {String(productId) === "51" ? (
+          {String(productId) === "50" ? (
             <input
               type="text"
               value={t("Female")}
@@ -248,17 +248,14 @@ export function KycPage({
           </span>
           <span className="select-wrap">
             <select
-              value={kyc.idType}
-              onChange={(event) => {
-                onChange("idType", event.target.value);
-                onChange("idNumber", "");
-                onFile("idFront", null);
-                onFile("idBack", null);
-              }}
+              value={kyc.idType || ""}
+              onChange={(e) => onChange("idType", e.target.value)}
             >
-              <option value="">{t("Choose document type")}</option>
-              {idTypes.map((type) => (
-                <option key={type} value={type}>{t(type)}</option>
+              <option value="">Select ID type</option>
+              {idTypes.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
               ))}
             </select>
             <ChevronDown size={15} />
@@ -268,21 +265,21 @@ export function KycPage({
           className={`form-field ${(attempted || Boolean(kyc.idNumber)) && !idNumberIsValid ? "field-invalid" : ""}`}
         >
           <span className="field-label">
-            {t(kyc.idType || "ID")}{t(" number")}{" "}
+            {idTypes.find((item) => item.value === kyc.idType)?.label || "ID"} number
             <b className="required-star">*</b>
           </span>
           <input
-            value={n(kyc.idNumber)}
+            value={englishId(kyc.idNumber)}
             onChange={(event) =>
               onChange(
                 "idNumber",
-                asciiDigits(event.target.value).slice(0, 25),
+                englishId(event.target.value).slice(0, 25),
               )
             }
             placeholder={
-              t(kyc.idType === "National ID"
+              kyc.idType === "National ID"
                 ? "10, 13, or 17 digits"
-                : "Document number")
+                : "Document number"
             }
             inputMode={
               kyc.idType === "National ID" ||

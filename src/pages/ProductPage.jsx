@@ -3,6 +3,7 @@ import { useLocale } from "../i18n/LocaleProvider";
 import { Check } from "lucide-react";
 import { PageTitle, PageActions } from "../components/FlowChrome";
 import { formatTaka } from "../utils/purchase";
+import { getPlanSelection } from "../utils/planSelection";
 
 function calculateBenefitPremium(benefit, faceValue) {
   const rate = Number(benefit.premiumRate);
@@ -20,27 +21,17 @@ export function ProductPage({
   onBack,
   onContinue,
 }) {
+  console.log(options)
   const { t, n, name } = useLocale();
-  const terms = product?.terms || [];
-
-  const selectedTerm = terms.find(
-    (item) => Number(item.term) === Number(options.term),
-  ) || terms[0];
-
-  const faceValues = selectedTerm?.faceValues || [];
-
-  const selectedFaceValue = faceValues.find(
-    (item) => Number(item.faceValue) === Number(options.faceValue),
-  ) || faceValues[0];
-
+  const selection = getPlanSelection(product ? [product] : [], options);
+  const selectedTerm = selection?.term;
+  const selectedFaceValue = selection?.coverage;
+  const selectedMode = selection?.mode;
   const paymentModes = selectedFaceValue?.paymentModes || [];
-
-  const selectedMode = paymentModes.find(
-    (item) => String(item.modeCode) === String(options.modeCode),
-  ) || paymentModes[0];
 
   const benefits = selectedMode?.benefits || [];
   const selectedBenefitIds = options.selectedBenefitIds || [];
+
 
   const mandatoryBenefits = benefits.filter(
     (benefit) => benefit.isMandatory,
@@ -51,7 +42,9 @@ export function ProductPage({
       selectedBenefitIds.some(
         (id) => String(id) === String(benefit.benefitId),
       ),
-  );
+    );
+
+  console.log(allMandatorySelected)
 
   const selectedBenefits = benefits.filter((benefit) =>
     selectedBenefitIds.some(
@@ -72,7 +65,10 @@ export function ProductPage({
 
   if (!product || !selectedTerm || !selectedFaceValue || !selectedMode) {
     return (
-      <p role="alert">{t("Please select a valid product and Coverage first.")}</p>
+      <>
+        <p role="alert">{t("Please select a valid product and Coverage first.")}</p>
+        <PageActions onBack={onBack} hideContinue />
+      </>
     );
   }
 
@@ -86,7 +82,7 @@ export function ProductPage({
     onChange({
       ...options,
       modeCode: String(modeCode),
-      selectedBenefitIds: nextMode.benefits.filter((benefit) => benefit.isMandatory || selectedBenefits.some((selected) => String(selected.benefitId) === String(benefit.benefitId) || selected.name?.trim().toLowerCase() === benefit.name?.trim().toLowerCase())).map((benefit) => benefit.benefitId),
+      selectedBenefitIds: (nextMode.benefits || []).filter((benefit) => benefit.isMandatory || selectedBenefits.some((selected) => String(selected.benefitId) === String(benefit.benefitId) || selected.name?.trim().toLowerCase() === benefit.name?.trim().toLowerCase())).map((benefit) => benefit.benefitId),
     });
   }
 
@@ -157,6 +153,10 @@ export function ProductPage({
           <h2>{t("Select your benefits")}</h2>
           <p>{t("Mandatory benefits are included automatically. Optional benefits can be added or removed.")}</p>
         </div>
+
+        {
+          console.log(benefits)
+        }
 
         <div className="benefit-rows">
           {benefits.map((benefit) => {

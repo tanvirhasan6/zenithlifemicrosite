@@ -1,6 +1,8 @@
 import { asciiDigits, LanguageSelector, useLocale } from "./i18n/LocaleProvider";
 import { useEffect, useRef, useState } from "react";
+import { browserFetch as fetch } from "./services/browserFetch";
 import { emptyOptions } from "./data/catalog";
+import { getPlanSelection, isSelectableMode } from "./utils/planSelection";
 import {
   clearSavedPurchaseDraft,
   findProduct,
@@ -21,6 +23,8 @@ import { ReviewPage } from "./pages/ReviewPage";
 import { ConsentPage } from "./pages/ConsentPage";
 import { PaymentPage } from "./pages/PaymentPage";
 import { ConfirmationPage } from "./pages/ConfirmationPage";
+import { CustomerDashboard } from "./pages/CustomerDashboard";
+import { ClaimPage } from "./pages/ClaimPage";
 import { CalendarInput } from "./components/CalendarInput";
 
 const MOBILE_SESSION_OPEN_MESSAGE =
@@ -76,6 +80,9 @@ function App() {
   const [mobileProvidedByPartner, setMobileProvidedByPartner] = useState(false);
   const [mobileSubmitting, setMobileSubmitting] = useState(false);
   const [mobileError, setMobileError] = useState("");
+  const [dashboardPolicies, setDashboardPolicies] = useState([]);
+  const [showDashboard, setShowDashboard] = useState(false);
+  const [showClaim, setShowClaim] = useState(false);
   const [draftSaveError, setDraftSaveError] = useState("");
   const draftSaveQueue = useRef(Promise.resolve());
 
@@ -84,6 +91,10 @@ function App() {
   const [pendingRestorePage, setPendingRestorePage] = useState(1);
   const launchStarted = useRef(false);
   const [entryStatus, setEntryStatus] = useState("checking");
+  const [sessionDeadline, setSessionDeadline] = useState(null);
+  const sessionEnded = useRef(false);
+  const lastActivitySent = useRef(Date.now());
+  const activityInFlight = useRef(false);
   const [draftPersistenceEnabled, setDraftPersistenceEnabled] = useState(true);
   const [entryError, setEntryError] = useState("");
   const [entryErrorCode, setEntryErrorCode] = useState("");
@@ -91,13 +102,23 @@ function App() {
   const [occupations, setOccupations] = useState([]);
   const [occupationsLoading, setOccupationsLoading] = useState(false);
   const [occupationsError, setOccupationsError] = useState("");
+
+  const [relationships, setRelationships] = useState([]);
+  const [relationshipsLoading, setRelationshipsLoading] = useState(false);
+  const [relationshipsError, setRelationshipsError] = useState("");
+
   const [proposalNumber, setProposalNumber] = useState("");
+  const [policyNumber, setPolicyNumber] = useState("");
+  const [issuingPolicy, setIssuingPolicy] = useState(false);
+  const [policyIssueError, setPolicyIssueError] = useState("");
   const selectedCatalogueProduct = catalogue.find(
     (item) => String(item.productId) === String(options.productId),
   );
   const [catalogueLoading, setCatalogueLoading] = useState(false);
   const [catalogueLoaded, setCatalogueLoaded] = useState(false);
   const [catalogueError, setCatalogueError] = useState("");
+  const [catalogueRevision, setCatalogueRevision] = useState(0);
+  const planSelection = getPlanSelection(catalogue, options);
   const [partner, setPartner] = useState("direct");
   const [kyc, setKyc] = useState(
     () =>
@@ -121,21 +142,38 @@ function App() {
     () =>
       readSavedNominee() || {
         name: "",
+        age: "",
         relationship: options.nomineeRelationship,
         share: 100,
         idType: "",
         idNumber: "",
+        guardianName: "",
+        guardianAge: "",
+        guardianRelationship: "",
       },
   );
   useEffect(() => {
+    const selectedRelation = relationships.find(
+      (item) => String(item.code) === String(nominee.relationship)
+    );
+
     if (
-      nominee.relationship === "Spouse" &&
+      selectedRelation?.name === "Spouse" &&
       kyc.spouseName &&
       nominee.name !== kyc.spouseName
     ) {
-      setNominee((current) => ({ ...current, name: kyc.spouseName, share: 100 }));
+      setNominee((current) => ({
+        ...current,
+        name: kyc.spouseName,
+        share: 100,
+      }));
     }
-  }, [kyc.spouseName, nominee.name, nominee.relationship]);
+  }, [
+    kyc.spouseName,
+    nominee.name,
+    nominee.relationship,
+    relationships,
+  ]);
   const [files, setFiles] = useState({
     idFront: null,
     idBack: null,
@@ -146,6 +184,84 @@ function App() {
     nomineePhoto: null,
   });
   const [invoice, setInvoice] = useState(null);
+
+  useEffect(() => {
+    function endSession() {
+      if (sessionEnded.current) return;
+      sessionEnded.current = true;
+      clearSavedPurchaseDraft();
+      setCsrfToken("");
+      setLead(null);
+      setPendingJourney(null);
+      setDashboardPolicies([]);
+      setShowDashboard(false);
+      setShowClaim(false);
+      setKyc({ name: "", birthDate: "", mobile: "", gender: "", fatherName: "", motherName: "", spouseName: "", occupationCode: "", maritalStatus: "", idType: "", idNumber: "", email: "", address: "" });
+      setNominee({ name: "", age: "", relationship: "", share: 100, idType: "", idNumber: "", guardianName: "", guardianAge: "", guardianRelationship: "", });
+      setFiles({});
+      setOptions({ ...emptyOptions });
+      setInvoice(null);
+      setProposalNumber("");
+      setEntryStatus("expired");
+    }
+    window.addEventListener("zenith-session-ended", endSession);
+    return () => window.removeEventListener("zenith-session-ended", endSession);
+  }, []);
+
+  useEffect(() => {
+    if (!sessionDeadline) return;
+    function checkDeadline() {
+      if (Date.now() >= sessionDeadline) window.dispatchEvent(new Event("zenith-session-ended"));
+    }
+    const timer = window.setTimeout(checkDeadline, Math.max(0, sessionDeadline - Date.now()));
+    document.addEventListener("visibilitychange", checkDeadline);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", checkDeadline);
+    };
+  }, [sessionDeadline]);
+
+  useEffect(() => {
+    if (entryStatus !== "ready" || !csrfToken) return;
+    lastActivitySent.current = Date.now();
+
+    async function recordActivity() {
+      if (sessionEnded.current || activityInFlight.current ||
+        Date.now() - lastActivitySent.current < 60000) return;
+      activityInFlight.current = true;
+      lastActivitySent.current = Date.now();
+      try {
+        const base = (import.meta.env.VITE_SECURED_BACKEND_URL || "https://api.zenithlifebd.com").replace(/\/+$/, "");
+        const response = await fetch(`${base}/api/v1/browser/session/activity`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "X-Client-ID": import.meta.env.VITE_BROWSER_CLIENT_ID,
+            "X-CSRF-Token": csrfToken,
+          },
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.ok && Number.isFinite(data.expiresIn) && !sessionEnded.current) {
+          setSessionDeadline(Date.now() + data.expiresIn * 1000);
+        } else if (!response.ok) {
+          lastActivitySent.current = Date.now() - 50000;
+        }
+      } catch {
+        lastActivitySent.current = Date.now() - 50000;
+      } finally {
+        activityInFlight.current = false;
+      }
+    }
+
+    window.addEventListener("pointerdown", recordActivity);
+    window.addEventListener("keydown", recordActivity);
+    window.addEventListener("input", recordActivity);
+    return () => {
+      window.removeEventListener("pointerdown", recordActivity);
+      window.removeEventListener("keydown", recordActivity);
+      window.removeEventListener("input", recordActivity);
+    };
+  }, [entryStatus, csrfToken]);
   const product = selectedCatalogueProduct || findProduct(options.productId);
   const selectedTerm = product?.terms?.find((item) => Number(item.term) === Number(options.term));
   const selectedFace = selectedTerm?.faceValues?.find((item) => Number(item.faceValue) === Number(options.faceValue));
@@ -162,7 +278,7 @@ function App() {
     if (!targetLeadId || !csrfToken) return;
 
     const request = draftSaveQueue.current
-      .catch(() => {})
+      .catch(() => { })
       .then(async () => {
         const backendUrl = (
           import.meta.env.VITE_SECURED_BACKEND_URL ||
@@ -299,8 +415,8 @@ function App() {
               exchangeData.error === "mobile_session_open"
                 ? MOBILE_SESSION_OPEN_MESSAGE
                 : exchangeData.message ||
-                  exchangeData.error ||
-                  "Partner launch validation failed.",
+                exchangeData.error ||
+                "Partner launch validation failed.",
             );
             launchError.code = exchangeData.error || "";
             throw launchError;
@@ -311,6 +427,7 @@ function App() {
           }
 
           sessionCsrfToken = exchangeData.csrfToken;
+          if (Number.isFinite(exchangeData.expiresIn)) setSessionDeadline(Date.now() + exchangeData.expiresIn * 1000);
 
           // A successful new launch starts a new purchase journey.
           setOptions({ ...emptyOptions });
@@ -329,13 +446,7 @@ function App() {
             email: "",
             address: "",
           });
-          setNominee({
-            name: "",
-            relationship: emptyOptions.nomineeRelationship,
-            share: 100,
-            idType: "",
-            idNumber: "",
-          });
+          setNominee({ name: "", age: "", relationship: emptyOptions.nomineeRelationship, share: 100, idType: "", idNumber: "", guardianName: "", guardianAge: "", guardianRelationship: "", });
           setFiles({
             idFront: null,
             idBack: null,
@@ -378,6 +489,7 @@ function App() {
           }
 
           sessionCsrfToken = data.csrfToken;
+          if (Number.isFinite(data.expiresIn)) setSessionDeadline(Date.now() + data.expiresIn * 1000);
           setPendingRestorePage(readSavedCurrentPage());
         }
 
@@ -426,12 +538,7 @@ function App() {
           throw new Error("Partner identity could not be recovered.");
         }
 
-        const channel =
-          resolvedPartnerClientId === "upay_wallet"
-            ? "upay"
-            : "direct";
-
-        setPartner(channel);
+        setPartner("partner");
         setPartnerClientId(resolvedPartnerClientId);
 
         // On reload, preserve the locally saved customer information.
@@ -494,16 +601,10 @@ function App() {
         // pending lead, including when the partner prefilled both values.
         setRequiresMobile(
           !leadData.lead?.leadId ||
-            !hasPartnerMobile ||
-            !hasValidBirthDate,
+          !hasPartnerMobile ||
+          !hasValidBirthDate,
         );
 
-        if (channel === "upay") {
-          setOptions((current) => ({
-            ...current,
-            paymentMethod: "upay",
-          }));
-        }
 
         if (!launchCode && (!hasPartnerMobile || !hasValidBirthDate)) {
           setPendingRestorePage(1);
@@ -512,9 +613,10 @@ function App() {
         // A restored session that already owns a lead must not run the
         // mobile lookup again, since that lookup would rediscover itself
         // as a pending lead and show the decision screen on every reload.
-        setEntryStatus("ready");
+        if (!sessionEnded.current) setEntryStatus("ready");
 
       } catch (error) {
+        if (sessionEnded.current) return;
         setEntryErrorCode(error.code || "");
         setEntryError(
           error.message ||
@@ -556,8 +658,48 @@ function App() {
       }
     }
 
+    async function loadNomineeRelations() {
+      setRelationshipsLoading(true);
+      setRelationshipsError("");
+
+      try {
+        const response = await fetch(
+          `${backendUrl}/api/v1/browser/nominee-relations`,
+          {
+            credentials: "include",
+            headers: {
+              "X-Client-ID": import.meta.env.VITE_BROWSER_CLIENT_ID
+            },
+            signal: controller.signal,
+          }
+        );
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok || data.status !== "success") {
+          throw new Error(data.message || "Unable to load nominee relationships.");
+        }
+
+        setRelationships(
+          Array.isArray(data.relationships) ? data.relationships : []
+        );
+
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          setRelationshipsError(error.message || "Unable to load nominee relationships.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setRelationshipsLoading(false);
+        }
+      }
+    }
+
     loadOccupations();
+    loadNomineeRelations();
+
     return () => controller.abort();
+
   }, [entryStatus]);
 
   useEffect(() => {
@@ -632,7 +774,7 @@ function App() {
     loadCatalogue();
 
     return () => controller.abort();
-  }, [entryStatus, requiresMobile, kyc.birthDate]);
+  }, [entryStatus, requiresMobile, kyc.birthDate, catalogueRevision]);
 
   useEffect(() => {
     if (
@@ -644,10 +786,7 @@ function App() {
       return;
     }
 
-    const hasSelectedProduct = catalogue.some(
-      (item) =>
-        String(item.productId) === String(options.productId),
-    );
+    const hasSelectedProduct = Boolean(planSelection);
 
     let targetPage = pendingRestorePage;
 
@@ -670,6 +809,9 @@ function App() {
     pendingRestorePage,
     catalogue,
     options.productId,
+    planSelection?.term,
+    planSelection?.coverage,
+    planSelection?.mode,
     product,
     variant,
   ]);
@@ -783,6 +925,8 @@ function App() {
       setLead(data.lead);
       setPendingJourney(null);
       setRequiresMobile(false);
+      setCatalogueLoaded(false);
+      setCatalogueRevision((revision) => revision + 1);
       if (decision === "continue") {
         setPendingRestorePage(1);
         goToPage(1);
@@ -845,13 +989,13 @@ function App() {
       (item) => Number(item.faceValue) === Number(faceValue),
     );
 
-    const firstMode = selectedFace?.paymentModes?.[0];
+    const firstMode = selectedFace?.paymentModes?.find(isSelectableMode);
 
     if (!selectedTerm || !selectedFace || !firstMode) return;
 
     setDraftPersistenceEnabled(true);
 
-    if (String(productId) === "51") {
+    if (String(productId) === "50") {
       setKyc((current) => ({
         ...current,
         gender: "Female",
@@ -860,11 +1004,11 @@ function App() {
 
     setOptions((current) => ({
       ...current,
-      productId,
+      productId: String(productId),
       term: selectedTerm.term,
       faceValue: selectedFace.faceValue,
-      modeCode: firstMode.modeCode,
-      selectedBenefitIds: firstMode.benefits
+      modeCode: String(firstMode.modeCode),
+      selectedBenefitIds: (firstMode.benefits || [])
         .filter((benefit) => benefit.isMandatory)
         .map((benefit) => benefit.benefitId),
     }));
@@ -875,6 +1019,48 @@ function App() {
     setKyc((current) => ({ ...current, [field]: value }));
     if (field === "spouseName" && nominee.relationship === "Spouse") {
       setNominee((current) => ({ ...current, name: value }));
+    }
+  }
+
+  async function loadDashboard(openClaim = false) {
+    const mobile = normalizeMobile(kyc.mobile);
+    if (!/^01[3-9]\d{8}$/.test(mobile)) {
+      setMobileError("Enter a valid 11-digit Bangladesh mobile number.");
+      return;
+    }
+    if (!isValidBirthDate(kyc.birthDate)) {
+      setMobileError("Please select a valid date of birth.");
+      return;
+    }
+
+    setMobileSubmitting(true);
+    setMobileError("");
+    try {
+      const backendUrl = (import.meta.env.VITE_SECURED_BACKEND_URL || "http://localhost:5004").replace(/\/+$/, "");
+      const response = await fetch(`${backendUrl}/api/v1/browser/customer/dashboard`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Client-ID": import.meta.env.VITE_BROWSER_CLIENT_ID,
+          "X-CSRF-Token": csrfToken,
+        },
+        body: JSON.stringify({ mobile, birthDate: kyc.birthDate }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.status !== "success") {
+        throw new Error(data.error === "mobile_session_open" ? MOBILE_SESSION_OPEN_MESSAGE :
+          data.error === "too_many_customer_lookups" ? "Too many lookups. Please try again later." :
+            "Unable to load purchased products. Please try again.");
+      }
+      setDashboardPolicies(Array.isArray(data.policies) ? data.policies : []);
+      setKyc(current => ({ ...current, mobile }));
+      setShowDashboard(true);
+      setShowClaim(openClaim);
+    } catch (error) {
+      setMobileError(error.message || "Unable to load purchased products. Please try again.");
+    } finally {
+      setMobileSubmitting(false);
     }
   }
 
@@ -938,7 +1124,7 @@ function App() {
         setPendingJourney(data.pendingJourney);
         setLead(null);
         setRequiresMobile(false);
-        return;
+        return true;
       }
 
       if (!data.lead?.leadId) {
@@ -950,22 +1136,39 @@ function App() {
       setRequiresMobile(false);
       setMobileError("");
       goToPage(1);
+      return true;
 
     } catch (error) {
       setMobileError(error.message || "Unable to save your mobile number.");
+      return false;
     } finally {
       setMobileSubmitting(false);
     }
   }
 
   function updateNominee(field, value) {
-    setNominee((current) => ({
-      ...current,
-      [field]: value,
-      ...(field === "relationship" && value === "Spouse" ? { name: kyc.spouseName || "" } : {}),
-    }));
-    if (field === "relationship")
+    setNominee((current) => {
+      const updated = {
+        ...current,
+        [field]: value,
+      };
+
+      if (field === "relationship") {
+        const selectedRelation = relationships.find(
+          (item) => String(item.code) === String(value)
+        );
+
+        if (selectedRelation?.name === "Spouse") {
+          updated.name = kyc.spouseName || "";
+        }
+      }
+
+      return updated;
+    });
+
+    if (field === "relationship") {
       updateOption("nomineeRelationship", value);
+    }
   }
   function updateFile(field, file) {
     setFiles((current) => ({ ...current, [field]: file }));
@@ -1000,16 +1203,55 @@ function App() {
     files.photo &&
     kyc.address.trim(),
   );
+  const nomineeAge = Number(nominee.age);
+  const nomineeIsMinor =
+    nominee.age !== "" &&
+    nominee.age !== null &&
+    nomineeAge < 18;
+
+  const selectedNomineeRelation = relationships.find(
+    (item) => String(item.code) === String(nominee.relationship)
+  );
+
+  const nomineeIdLabel = ({
+    "1": "National ID",
+    "2": "Passport",
+    "3": "Birth certificate",
+    "4": "Driving licence",
+  })[String(nominee.idType)] || "";
+
   const nomineeIsValid = Boolean(
-    nominee.name.trim() &&
+    nominee.name?.trim() &&
+    Number.isInteger(nomineeAge) &&
+    nomineeAge >= 0 &&
+    nomineeAge <= 120 &&
     nominee.relationship &&
-    (nominee.relationship !== "Spouse" || (String(kyc.maritalStatus) === "2" && kyc.spouseName?.trim())) &&
+    (
+      selectedNomineeRelation?.name !== "Spouse" ||
+      (
+        String(kyc.maritalStatus) === "2" &&
+        kyc.spouseName?.trim()
+      )
+    ) &&
     nominee.idType &&
-    validateIdNumber(nominee.idType, nominee.idNumber) &&
+    validateIdNumber(nomineeIdLabel, nominee.idNumber) &&
+    nominee.idNumber?.length <= 17 &&
     files.nomineeIdFront &&
     files.nomineePhoto &&
-    (nominee.idType !== "National ID" ||
-      files.nomineeIdBack),
+    (
+      nomineeIdLabel !== "National ID" ||
+      files.nomineeIdBack
+    ) &&
+    (
+      !nomineeIsMinor ||
+      (
+        nominee.guardianName?.trim() &&
+        Number.isInteger(Number(nominee.guardianAge)) &&
+        Number(nominee.guardianAge) >= 18 &&
+        Number(nominee.guardianAge) <= 120 &&
+        nominee.guardianRelationship
+      )
+    )
   );
 
   function openPaymentPage(savedProposalNumber) {
@@ -1023,6 +1265,15 @@ function App() {
     }
     goToPage(7);
   }
+
+  const nomineeRelationName = selectedNomineeRelation?.name || "";
+
+  const guardianRelationName = nomineeIsMinor
+    ? relationships.find(
+      (item) =>
+        String(item.code) === String(nominee.guardianRelationship)
+    )?.name || ""
+    : null;
 
   async function saveProposalAndOpenPayment() {
     const backendUrl = (
@@ -1039,6 +1290,17 @@ function App() {
       body: JSON.stringify({
         accepted: true,
         kyc,
+        nominee: {
+          name: nominee.name.trim(),
+          age: nomineeAge,
+          relationship: nomineeRelationName,
+          share: 100,
+          idType: nominee.idType,
+          idNumber: nominee.idNumber.trim(),
+          guardianName: nomineeIsMinor ? nominee.guardianName.trim() : null,
+          guardianAge: nomineeIsMinor ? Number(nominee.guardianAge) : null,
+          guardianRelationship: guardianRelationName,
+        },
         product: {
           productId: options.productId,
           term: options.term,
@@ -1056,14 +1318,35 @@ function App() {
     openPaymentPage(data.proposalNumber);
   }
 
-  function completeDemoPayment() {
-    setInvoice((current) => ({
-      ...current,
-      status: "Paid · demo",
-      paidAt: new Date().toISOString(),
-    }));
-    saveOptions(emptyOptions);
-    goToPage(8);
+  async function issuePolicy() {
+    if (issuingPolicy) return;
+    setIssuingPolicy(true);
+    setPolicyIssueError("");
+    try {
+      const base = (import.meta.env.VITE_SECURED_BACKEND_URL || "https://api.zenithlifebd.com").replace(/\/+$/, "");
+      const response = await fetch(`${base}/api/v1/browser/policy/issue`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "X-Client-ID": import.meta.env.VITE_BROWSER_CLIENT_ID,
+          "X-CSRF-Token": csrfToken,
+        },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.policyNumber) {
+        throw new Error(data.message || "Unable to issue your policy.");
+      }
+      setPolicyNumber(data.policyNumber);
+      setInvoice((current) => ({ ...current, status: "Policy issued" }));
+      setDraftPersistenceEnabled(false);
+      clearSavedPurchaseDraft();
+      setCurrentPage(8);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (error) {
+      setPolicyIssueError(error.message || "Unable to issue your policy.");
+    } finally {
+      setIssuingPolicy(false);
+    }
   }
 
   function restart() {
@@ -1085,13 +1368,7 @@ function App() {
       email: "",
       address: "",
     });
-    setNominee({
-      name: "",
-      relationship: "Spouse",
-      share: 100,
-      idType: "",
-      idNumber: "",
-    });
+    setNominee({ name: "", age: "", relationship: "", share: 100, idType: "", idNumber: "", guardianName: "", guardianAge: "", guardianRelationship: "", });
     setFiles({
       idFront: null,
       idBack: null,
@@ -1106,6 +1383,20 @@ function App() {
     setLauncherError("");
     setLoadingParty("");
     goToPage(1);
+  }
+
+  if (entryStatus === "expired") {
+    return (
+      <main className="purchase-app">
+        <div className="flow-card">
+          <LanguageSelector />
+          <div className="session-ended" role="alertdialog" aria-modal="true" aria-labelledby="session-ended-title">
+            <h1 id="session-ended-title">{t("Session expired")}</h1>
+            <p>{t("Your session has expired. Please return to the partner and start again.")}</p>
+          </div>
+        </div>
+      </main>
+    );
   }
 
   if (entryStatus !== "ready") {
@@ -1132,7 +1423,36 @@ function App() {
     <main className="purchase-app">
       <div className="flow-card">
         <LanguageSelector />
-        {pendingJourney ? (
+        {!showClaim && (showDashboard || (requiresMobile && /^01[3-9]\d{8}$/.test(normalizeMobile(kyc.mobile)))) && (
+          <div className="dashboard-claim-action">
+            <button
+              type="button"
+              className="button button-next"
+              disabled={mobileSubmitting}
+              onClick={() => showDashboard ? setShowClaim(true) : loadDashboard(true)}
+            >
+              {t("Submit a claim")}
+            </button>
+          </div>
+        )}
+        {showClaim ? (
+          <ClaimPage
+            policies={dashboardPolicies}
+            onCancel={() => setShowClaim(false)}
+          />
+        ) : showDashboard ? (
+          <CustomerDashboard
+            mobile={kyc.mobile}
+            birthDate={kyc.birthDate}
+            policies={dashboardPolicies}
+            busy={mobileSubmitting}
+            error={mobileError}
+            onEdit={() => { setMobileError(""); setShowDashboard(false); }}
+            onContinue={async () => {
+              if (await submitMobile()) setShowDashboard(false);
+            }}
+          />
+        ) : pendingJourney ? (
           <div className="page-title">
             <span>{t("Existing customer journey")}</span>
             <h1>{t("We found a pending journey")}</h1>
@@ -1241,7 +1561,7 @@ function App() {
                 type="button"
                 className="button button-next"
                 disabled={mobileSubmitting}
-                onClick={() => submitMobile()}
+                onClick={() => loadDashboard()}
               >
                 {t(mobileSubmitting ? "Saving..." : "Continue")}
               </button>
@@ -1260,13 +1580,18 @@ function App() {
             {currentPage === 1 && (
               <TypePage
                 products={catalogue}
-                loading={catalogueLoading}
+                loading={catalogueLoading || !catalogueLoaded}
                 error={catalogueError}
                 selectedProductId={options.productId}
                 selectedFaceValue={options.faceValue}
                 onSelect={selectProduct}
                 onBack={() => setRequiresMobile(true)}
-                onContinue={() => goToPage(2)}
+                canContinue={Boolean(planSelection)}
+                onRetry={() => {
+                  setCatalogueLoaded(false);
+                  setCatalogueRevision((revision) => revision + 1);
+                }}
+                onContinue={() => { if (planSelection) goToPage(2); }}
               />
             )}
 
@@ -1276,7 +1601,7 @@ function App() {
                 options={options}
                 onChange={updatePlanOptions}
                 onBack={() => goToPage(1)}
-                onContinue={() => goToPage(3)}
+                onContinue={() => { if (planSelection) goToPage(3); }}
               />
             )}
             {currentPage === 3 && (
@@ -1305,6 +1630,9 @@ function App() {
                 valid={nomineeIsValid}
                 spouseName={kyc.spouseName}
                 maritalStatus={kyc.maritalStatus}
+                relationships={relationships}
+                relationshipsLoading={relationshipsLoading}
+                relationshipsError={relationshipsError}
               />
             )}
             {currentPage === 5 && product && variant && (
@@ -1328,16 +1656,13 @@ function App() {
               <PaymentPage
                 product={product}
                 variant={variant}
-                partner={partner}
                 kyc={kyc}
                 invoice={invoice}
                 proposalNumber={proposalNumber}
-                paymentMethod={options.paymentMethod}
-                onPaymentMethod={(value) =>
-                  updateOption("paymentMethod", value)
-                }
+                issuingPolicy={issuingPolicy}
+                policyIssueError={policyIssueError}
                 onBack={() => goToPage(6)}
-                onPay={completeDemoPayment}
+                onPay={issuePolicy}
               />
             )}
             {currentPage === 8 && product && variant && (
@@ -1345,8 +1670,8 @@ function App() {
                 product={product}
                 variant={variant}
                 kyc={kyc}
-                paymentMethod={options.paymentMethod}
                 invoice={invoice}
+                policyNumber={policyNumber}
                 onRestart={restart}
               />
             )}

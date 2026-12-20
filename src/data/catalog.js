@@ -16,11 +16,12 @@ export const relationships = [
   "Sibling",
   "Other",
 ];
+
 export const idTypes = [
-  "National ID",
-  "Birth certificate",
-  "Passport",
-  "Driving licence",
+  { value: "1", label: "National ID" },
+  { value: "3", label: "Birth certificate" },
+  { value: "2", label: "Passport" },
+  { value: "4", label: "Driving licence" },
 ];
 
 export const products = [
@@ -170,33 +171,6 @@ export const products = [
   },
 ];
 
-export const paymentMethods = [
-  {
-    id: "upay",
-    name: "Upay",
-    note: "Recommended for Upay customers",
-  },
-  {
-    id: "bkash",
-    name: "bKash",
-    note: "Mobile financial service",
-  },
-  {
-    id: "nagad",
-    name: "Nagad",
-    note: "Mobile financial service",
-  },
-  {
-    id: "rocket",
-    name: "Rocket",
-    note: "Mobile banking",
-  },
-  {
-    id: "bank",
-    name: "Bank payment",
-    note: "Payment instructions",
-  },
-];
 export const SHOW_PARTNER_LAUNCHER = true;
 export const landingParties = [
   { id: "upay", name: "Upay" },
@@ -212,6 +186,5 @@ export const emptyOptions = {
   faceValue: null,
   modeCode: "",
   selectedBenefitIds: [],
-  paymentMethod: "upay",
   nomineeRelationship: "Spouse",
 };

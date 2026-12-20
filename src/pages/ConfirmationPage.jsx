@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, Download, RotateCcw } from "lucide-react";
 import { useLocale } from "../i18n/LocaleProvider";
+import { browserFetch as fetch } from "../services/browserFetch";
 
 const fallback = {
   en: { receiptReady: "Your e-receipt", loading: "Loading receipt…", loadError: "Unable to load the receipt.", downloadError: "Unable to download the receipt. Please try again.", language: "Receipt language" },
@@ -20,8 +21,8 @@ function receiptRequestOptions(signal) {
   };
 }
 
-export function ConfirmationPage({ onRestart }) {
-  const { lang } = useLocale();
+export function ConfirmationPage({ onRestart, policyNumber }) {
+  const { lang, t } = useLocale();
   const [receipt, setReceipt] = useState(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -81,6 +82,11 @@ export function ConfirmationPage({ onRestart }) {
           <h1>{labels.receiptReady}</h1>
         </div>
       </div>
+      {policyNumber && (
+        <p className="info-note">
+          {t("Policy number")} <strong>{policyNumber}</strong>
+        </p>
+      )}
       {!receipt && !error && <p role="status">{labels.loading}</p>}
       {error && <p className="field-error" role="alert">{labels[error] || fallback[lang][error]}</p>}
       {receipt && (
